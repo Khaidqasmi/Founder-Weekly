@@ -274,9 +274,9 @@ export function ShopifyTab({ tab, setTab }: { tab: Tab; setTab: (tab: Tab) => vo
     return () => { fetchSeqRef.current++ }
   }, [])
 
-  if (readOnly && isDemo) return <div className="rounded-3xl border border-[#e4defa] bg-white/80 p-6 text-[#312b63]">
+  if (readOnly && isDemo) return <div className="rounded-3xl border border-border bg-card p-6 text-card-foreground">
     <h1 className="text-2xl font-bold">Shopify Analytics</h1>
-    <p role="status" className="mt-3 text-sm">{initialLoad ? 'Loading your store data…' : error || 'Shopify data is not available yet. Your agency can check the connection and initial sync.'}</p>
+    <p role="status" className="mt-3 text-sm text-muted-foreground">{initialLoad ? 'Loading your store data…' : error || 'Shopify data is not available yet. Your agency can check the connection and initial sync.'}</p>
     {!initialLoad && <button type="button" onClick={() => fetchData(dateFrom, dateTo, true)} className="mt-4 rounded-full bg-violet-700 px-4 py-2 text-sm font-semibold text-white">Try again</button>}
   </div>
 

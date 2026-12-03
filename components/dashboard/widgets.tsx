@@ -450,13 +450,13 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#eeeaf9] bg-white shadow-[0_16px_50px_rgba(93,77,190,0.25)]">
-          <div className="flex items-center justify-between border-b border-[#f0ecfb] px-4 py-3">
-            <p className="text-sm font-bold text-[#312b63]">Notifications</p>
+        <div className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl">
+          <div className="flex items-center justify-between border-b border-border px-4 py-3">
+            <p className="text-sm font-bold">Notifications</p>
             {unread > 0 && (
               <button
                 onClick={markAllRead}
-                className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold text-[#8b5cf6] transition-colors hover:bg-[#f4f0fd]"
+                className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold text-[#8b5cf6] transition-colors hover:bg-accent"
               >
                 <CheckCheck className="h-3.5 w-3.5" /> Mark all read
               </button>
@@ -465,11 +465,11 @@ export function NotificationBell() {
 
           {items.length === 0 ? (
             <div className="px-4 py-10 text-center">
-              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#f4f0fd]">
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent">
                 <Bell className="h-5 w-5 text-[#8b5cf6]" />
               </span>
-              <p className="mt-3 text-sm font-semibold text-[#312b63]">No notifications yet</p>
-              <p className="mt-1 text-xs text-[#8d87b8]">Order syncs, payments, and courier updates will show up here.</p>
+              <p className="mt-3 text-sm font-semibold">No notifications yet</p>
+              <p className="mt-1 text-xs text-muted-foreground">Order syncs, payments, and courier updates will show up here.</p>
             </div>
           ) : (
             <ul className="max-h-96 overflow-y-auto">
@@ -480,8 +480,8 @@ export function NotificationBell() {
                   <li key={n.id}>
                     <button
                       onClick={() => markRead(n.id)}
-                      className={`flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-[#f8f6fd] ${
-                        n.read ? '' : 'bg-[#fdf0f7]/60'
+                      className={`flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-accent ${
+                        n.read ? '' : 'bg-accent/60'
                       }`}
                     >
                       <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${style.className}`}>
@@ -489,11 +489,11 @@ export function NotificationBell() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
-                          <span className="truncate text-sm font-semibold text-[#312b63]">{n.title}</span>
+                          <span className="truncate text-sm font-semibold">{n.title}</span>
                           {!n.read && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ec4899]" />}
                         </span>
-                        <span className="mt-0.5 line-clamp-2 block text-xs text-[#6d64b8]">{n.message}</span>
-                        <span className="mt-1 block text-[11px] text-[#a79fd6]">{timeAgo(n.ts)}</span>
+                        <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{n.message}</span>
+                        <span className="mt-1 block text-[11px] text-muted-foreground">{timeAgo(n.ts)}</span>
                       </span>
                     </button>
                   </li>

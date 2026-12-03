@@ -231,7 +231,10 @@
 }
 
 /* Ecom Ventures panel: dark purple theme. Public landing pages remain unchanged. */
-.panel-purple {
+html:has(.panel-purple) { color-scheme: dark; }
+
+/* Put panel tokens on the body so toasts and portaled UI inherit them too. */
+body:has(.panel-purple) {
   --ecom-base: #110e20;
   --ecom-surface: #1c1530;
   --ecom-raised: #281c42;
@@ -263,8 +266,8 @@
 }
 
 .panel-purple :is([class~="bg-[#f5f3fb]"],[class~="bg-slate-50"]) { background-color: var(--ecom-base); }
-.panel-purple :is([class~="bg-white"],[class~="bg-white/70"]) { background-color: var(--ecom-surface); }
-.panel-purple :is([class~="bg-[#f4f0fd]"],[class~="bg-[#f5f3fb]/70"],[class~="bg-violet-50"],[class~="bg-violet-100"],[class~="bg-[#f3e8ff]"],[class~="bg-slate-100"],[class~="bg-[#e8e3f8]"]) { background-color: var(--ecom-raised); }
+.panel-purple :is([class~="bg-white"],[class~="bg-white/70"],[class~="bg-white/80"],[class~="bg-white/90"]) { background-color: var(--ecom-surface); }
+.panel-purple :is([class~="bg-[#f4f0fd]"],[class~="bg-[#f5f3fb]/70"],[class~="bg-violet-50"],[class~="bg-violet-100"],[class~="bg-[#f3e8ff]"],[class~="bg-slate-100"],[class~="bg-[#e8e3f8]"],[class~="bg-[#f8f6fd]"],[class~="bg-[#efeafb]"],[class~="bg-[#eceafd]"]) { background-color: var(--ecom-raised); }
 .panel-purple :is([class~="bg-violet-700"],[class~="bg-violet-800"]) { background-color: var(--ecom-brand); color: #fff; }
 .panel-purple :is([class~="text-[#312b63]"],[class~="text-[#4a4477]"],[class~="text-slate-900"],[class~="text-slate-800"]) { color: var(--ecom-main); }
 .panel-purple :is([class~="text-[#8d87b8]"],[class~="text-[#a79fd6]"],[class~="text-[#6d64b8]"],[class~="text-slate-700"],[class~="text-slate-600"],[class~="text-slate-500"]) { color: var(--ecom-muted); }
@@ -273,11 +276,16 @@
 .panel-purple :is([class~="divide-violet-100"],[class~="divide-[#f0ecfb]"]) > :not(:last-child) { border-color: var(--ecom-line); }
 .panel-purple :is([class~="hover:bg-[#f8f6fd]"],[class~="hover:bg-[#f4f0fd]"],[class~="hover:bg-violet-100"],[class~="hover:bg-white"],[class~="hover:bg-white/90"]):hover { background-color: var(--ecom-raised); }
 .panel-purple [class~="hover:text-[#312b63]"]:hover { color: var(--ecom-main); }
-.panel-purple :is([class~="bg-emerald-50"],[class~="bg-green-50"]) { background-color: #19342f; }
-.panel-purple :is([class~="text-emerald-700"],[class~="text-emerald-800"],[class~="text-emerald-900"],[class~="text-green-700"]) { color: #a9edc9; }
-.panel-purple :is([class~="bg-red-50"],[class~="bg-[#ffe4ef]"]) { background-color: #461e38; }
-.panel-purple :is([class~="text-red-700"],[class~="text-red-800"],[class~="text-red-900"],[class~="text-[#722244]"],[class~="text-[#db2777]"]) { color: #ffbcd2; }
-.panel-purple :is([class~="border-red-100"],[class~="border-red-200"]) { border-color: #6b3352; }
+.panel-purple :is([class~="bg-emerald-50"],[class~="bg-green-50"],[class~="bg-[#f5faf2]"]) { background-color: #19342f; }
+.panel-purple :is([class~="text-emerald-700"],[class~="text-emerald-800"],[class~="text-emerald-900"],[class~="text-green-700"],[class~="text-green-600"],[class~="text-emerald-600"]) { color: #a9edc9; }
+.panel-purple :is([class~="bg-red-50"],[class~="bg-[#ffe4ef]"],[class~="bg-[#fce7f3]"],[class~="bg-[#fdf0f7]"],[class~="bg-rose-50"]) { background-color: #461e38; }
+.panel-purple :is([class~="text-red-700"],[class~="text-red-800"],[class~="text-red-900"],[class~="text-[#722244]"],[class~="text-[#db2777]"],[class~="text-rose-600"]) { color: #ffbcd2; }
+.panel-purple :is([class~="border-red-100"],[class~="border-red-200"],[class~="border-[#f8cfe4]"]) { border-color: #6b3352; }
+.panel-purple :is([class~="bg-[#f3f7ff]"],[class~="bg-[#f7f9ff]"]) { background-color: #202841; }
+.panel-purple :is([class~="bg-amber-50"],[class~="bg-[#fef9c3]"]) { background-color: #392b26; }
+.panel-purple :is([class~="text-amber-800"],[class~="text-amber-900"],[class~="text-yellow-600"]) { color: #ffdaa2; }
+.panel-purple [class~="border-amber-200"] { border-color: #614b37; }
+.panel-purple [class~="text-blue-600"] { color: #b7cdff; }
 .panel-purple :is(input, select, textarea) { color-scheme: dark; border-color: var(--ecom-line); }
 .panel-purple :is(input, textarea)::placeholder { color: #a99abb; opacity: 1; }
 .panel-purple :is(button,a,input,select,textarea,summary):focus-visible { outline: 2px solid #d6bbff; outline-offset: 3px; }

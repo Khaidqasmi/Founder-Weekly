@@ -291,9 +291,9 @@ export default function MetaPage() {
 
   const ti = data.totalInsights
 
-  if (readOnly && isDemo) return <div className="mx-auto max-w-7xl px-4 py-8"><div className="rounded-3xl border border-[#e4defa] bg-white/80 p-6 text-[#312b63]">
+  if (readOnly && isDemo) return <div className="mx-auto max-w-7xl px-4 py-8"><div className="rounded-3xl border border-border bg-card p-6 text-card-foreground">
     <h1 className="text-2xl font-bold">Meta Ads</h1>
-    <p role="status" className="mt-3 text-sm">{loading ? 'Loading your ad account…' : error || 'Meta Ads is not connected for this brand yet. Your agency manages this connection.'}</p>
+    <p role="status" className="mt-3 text-sm text-muted-foreground">{loading ? 'Loading your ad account…' : error || 'Meta Ads is not connected for this brand yet. Your agency manages this connection.'}</p>
     <button type="button" disabled={loading} onClick={() => fetchData(preset, customRange, true)} className="mt-4 rounded-full bg-violet-700 px-4 py-2 text-sm font-semibold text-white">Refresh</button>
   </div></div>
 
