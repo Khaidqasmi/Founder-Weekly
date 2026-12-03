@@ -21,8 +21,7 @@ export default async function AddBrandPage({ searchParams }: { searchParams: Pro
   return (
     <main className="mx-auto min-h-[75vh] w-full max-w-2xl space-y-5 px-4 py-8 text-slate-900 sm:px-8">
       <header className="space-y-2">
-        <Link prefetch={false} href="/agency" className="text-sm font-semibold text-violet-800 underline">Back to Brands</Link>
-        <p className="text-sm font-semibold text-violet-700">{agency.name} · Owner only</p>
+        <Link prefetch={false} href="/agency" className="inline-flex min-h-11 items-center text-sm font-semibold text-white underline underline-offset-4">Back to Brands</Link>
         <h1 className="text-3xl font-bold">Add a brand</h1>
         <p className="text-sm text-slate-600">Create a separate brand dashboard, then set up its logins and integrations.</p>
       </header>
