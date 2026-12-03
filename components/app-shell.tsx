@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/navigation-link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { SiteHeader } from '@/components/site-header'
@@ -59,7 +59,7 @@ function NavLinks({
       {links.map((item) => {
         const active = pathname === item.href || (item.href === '/agency' && pathname.startsWith('/agency/brands'))
         return (
-          <Link prefetch={false}
+          <Link
             key={item.href}
             href={item.href}
             onClick={onNavigate}
@@ -96,7 +96,7 @@ function SidebarFooter({
   if (!checked || isLoggedIn) return null
   if (collapsed) {
     return (
-      <Link prefetch={false}
+      <Link
         href="/signup"
         title="Start Free Trial"
         className="group relative flex items-center justify-center rounded-xl bg-gradient-to-r from-[#ec4899] to-[#a855f7] py-2.5 text-white shadow-[0_4px_14px_rgba(236,72,153,0.4)] transition-opacity hover:opacity-90"
@@ -107,7 +107,7 @@ function SidebarFooter({
     )
   }
   return (
-    <Link prefetch={false}
+    <Link
       href="/signup"
       className="block rounded-full bg-gradient-to-r from-[#ec4899] to-[#a855f7] px-4 py-2.5 text-center text-sm font-semibold text-white shadow-[0_4px_14px_rgba(236,72,153,0.4)] transition-opacity hover:opacity-90"
     >
@@ -210,7 +210,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Mobile drawer always shows the full expanded menu.
   const drawerInner = (
     <>
-      <Link prefetch={false} href="/dashboard" className="mb-6 flex items-center px-2" aria-label="Ecom Panel home">
+      <Link href="/dashboard" className="mb-6 flex items-center px-2" aria-label="Ecom Panel home">
         <img src="/ecom-panel-logo.png" alt="Ecom Panel" className="h-11 w-auto max-w-[180px] object-contain" />
       </Link>
       <nav className="no-scrollbar flex-1 overflow-y-auto overflow-x-hidden pr-1">
@@ -238,11 +238,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <div className={cn('mb-6 flex items-center', expanded ? 'px-2' : 'justify-center')}>
           {expanded ? (
-            <Link prefetch={false} href="/dashboard" aria-label="Ecom Panel home">
+            <Link href="/dashboard" aria-label="Ecom Panel home">
               <img src="/ecom-panel-logo.png" alt="Ecom Panel" className="h-11 w-auto max-w-[160px] object-contain" />
             </Link>
           ) : (
-            <Link prefetch={false}
+            <Link
               href="/dashboard"
               aria-label="Ecom Panel home"
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8b5cf6] to-[#ec4899] text-white shadow-[0_4px_14px_rgba(139,92,246,0.4)]"

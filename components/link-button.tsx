@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/navigation-link'
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { VariantProps } from 'class-variance-authority'
@@ -11,7 +11,7 @@ interface LinkButtonProps extends VariantProps<typeof buttonVariants> {
 
 export function LinkButton({ href, children, variant, size, className }: LinkButtonProps) {
   return (
-    <Link prefetch={false} href={href} className={cn(buttonVariants({ variant, size }), className)}>
+    <Link href={href} className={cn(buttonVariants({ variant, size }), className)}>
       {children}
     </Link>
   )

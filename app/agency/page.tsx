@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/navigation-link'
 import { PendingSubmit } from '@/components/pending-submit'
 import { redirect } from 'next/navigation'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -53,7 +53,7 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div><p className="text-sm font-semibold text-violet-700">Ecom Panel</p><h1 className="text-3xl font-bold">Brands</h1>
         <p className="mt-1 text-sm text-slate-600">{agency ? 'Manage saved brands, integrations and owner logins in one place.' : 'Set up your agency to manage brand access.'}</p></div>
-      {agency && canManage && <Link prefetch={false} className={primary} href={addBrandPath}>+ Add brand</Link>}
+      {agency && canManage && <Link className={primary} href={addBrandPath}>+ Add brand</Link>}
     </header>
     {params.ok && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{params.ok}</p>}
     {params.error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{params.error}</p>}
@@ -81,11 +81,11 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
                   {duplicate && <p className="text-xs text-slate-500">Ref: {brandRef(brand)}</p>}
                 </div>
                 <div className="flex shrink-0 gap-2">
-                  <Link prefetch={false} className="rounded-lg bg-violet-100 px-3 py-1.5 text-sm font-semibold text-violet-900" aria-label={'Edit ' + label} href={edit}>Edit</Link>
-                  {canManage && <Link prefetch={false} className="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-semibold text-red-700" aria-label={'Delete ' + label} href={edit + '/remove'}>Delete</Link>}
+                  <Link className="rounded-lg bg-violet-100 px-3 py-1.5 text-sm font-semibold text-violet-900" aria-label={'Edit ' + label} href={edit}>Edit</Link>
+                  {canManage && <Link className="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-semibold text-red-700" prefetch={false} aria-label={'Delete ' + label} href={edit + '/remove'}>Delete</Link>}
                 </div>
               </div>
-              <Link prefetch={false} className="mt-3 inline-block text-sm font-semibold text-violet-800 underline" href={'/brands?brand=' + brand.id}>View dashboard</Link>
+              <Link className="mt-3 inline-block text-sm font-semibold text-violet-800 underline" href={'/brands?brand=' + brand.id}>View dashboard</Link>
             </li>
           })}
         </ul> : <p className="rounded-xl border border-violet-100 bg-white p-5 text-sm text-slate-600">No active brands. Use Add brand to create or link a workspace.</p>}

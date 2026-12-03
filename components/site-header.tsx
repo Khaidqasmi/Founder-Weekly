@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/navigation-link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -51,7 +51,7 @@ export function SiteHeader({ isLoggedIn, checked }: { isLoggedIn: boolean; check
   return (
     <nav className="border-b border-white/10 bg-[#221c4e] sticky top-0 z-50">
       <div className="relative max-w-7xl mx-auto px-4 h-20 flex items-center justify-between">
-        <Link prefetch={false}
+        <Link
           href="/"
           className="absolute left-1/2 -translate-x-1/2 lg:static lg:translate-x-0 shrink-0"
           aria-label="Ecom Panel home"
@@ -66,7 +66,7 @@ export function SiteHeader({ isLoggedIn, checked }: { isLoggedIn: boolean; check
         {/* Desktop links */}
         <div className="hidden lg:flex items-center gap-1 overflow-x-auto">
           {links.map((item) => (
-            <Link prefetch={false}
+            <Link
               key={item.href}
               href={item.href}
               className={cn(
@@ -102,7 +102,7 @@ export function SiteHeader({ isLoggedIn, checked }: { isLoggedIn: boolean; check
       {open && (
         <div className="lg:hidden border-t px-4 py-3 space-y-1 bg-[#221c4e] max-h-[70vh] overflow-y-auto">
           {links.map((item) => (
-            <Link prefetch={false}
+            <Link
               key={item.href}
               href={item.href}
               onClick={() => setOpen(false)}
@@ -117,8 +117,8 @@ export function SiteHeader({ isLoggedIn, checked }: { isLoggedIn: boolean; check
 
           {!inApp && (
             <>
-              <Link prefetch={false} href="/privacy" className="block px-3 py-2 text-sm text-[#a79fd6]">Privacy</Link>
-              <Link prefetch={false} href="/terms" className="block px-3 py-2 text-sm text-[#a79fd6]">Terms</Link>
+              <Link href="/privacy" className="block px-3 py-2 text-sm text-[#a79fd6]">Privacy</Link>
+              <Link href="/terms" className="block px-3 py-2 text-sm text-[#a79fd6]">Terms</Link>
             </>
           )}
 

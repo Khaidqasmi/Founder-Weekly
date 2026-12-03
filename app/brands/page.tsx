@@ -1,4 +1,5 @@
-import Link from 'next/link'
+import Link from '@/components/navigation-link'
+import Form from 'next/form'
 import { PendingSubmit } from '@/components/pending-submit'
 import { redirect } from 'next/navigation'
 import { signOut } from '@/lib/auth/actions'
@@ -87,11 +88,11 @@ export default async function BrandsPage({ searchParams }: { searchParams: Promi
         <h1 className="break-words text-3xl font-bold">{available ? currentBrand?.business_name : 'Brand dashboard'}</h1>
       </div>
       <div className="flex flex-wrap gap-2">
-        {ctx.agency && <Link prefetch={false} href="/agency" className={secondary}>Manage brands</Link>}
+        {ctx.agency && <Link href="/agency" className={secondary}>Manage brands</Link>}
         <form action={signOut}><PendingSubmit className={secondary}>Log out</PendingSubmit></form>
       </div>
     </header>
-    {(available || canSwitch) && <form method="get" action="/brands" className={box + ' flex flex-wrap items-end gap-3'}>
+    {(available || canSwitch) && <Form action="/brands" className={box + ' flex flex-wrap items-end gap-3'}>
       <input type="hidden" name="view" value={view} />
       {canSwitch ? <label className="space-y-1 text-sm font-medium">Switch brand
         <select name="brand" defaultValue={selected || ''} className="block w-full max-w-full rounded-lg border border-violet-200 bg-white p-2">
@@ -105,12 +106,12 @@ export default async function BrandsPage({ searchParams }: { searchParams: Promi
         </select>
       </label>
       <button type="submit" className={button}>Apply</button>
-    </form>}
+    </Form>}
     {!available ? <p role="status" className={box}>
       {args.brand ? 'This brand is unavailable to your account.' : 'No brands are assigned to this login yet.'}
     </p> : <>
       <nav aria-label="Brand data" className="flex flex-wrap gap-2 border-b border-violet-100 pb-3">
-        {views.map(item => <Link key={item.key} prefetch={false} href={href(item.key)}
+        {views.map(item => <Link key={item.key} href={href(item.key)}
           aria-current={item.key === view ? 'page' : undefined}
           className={'rounded-lg px-3 py-2 text-sm font-semibold ' + (item.key === view ? 'bg-violet-700 text-white' : 'bg-violet-50 text-violet-800 hover:bg-violet-100')}>{item.label}</Link>)}
       </nav>
@@ -142,9 +143,9 @@ export default async function BrandsPage({ searchParams }: { searchParams: Promi
           </tr>)}</tbody>
         </table></div> : <p className="text-sm text-slate-600">No records to show for this selection.</p>}
         {(page > 1 || details.hasMore) && <nav aria-label="Data pages" className="flex flex-wrap items-center gap-3">
-          {page > 1 && <Link prefetch={false} className={secondary} href={href(view, page - 1)}>Previous</Link>}
+          {page > 1 && <Link className={secondary} href={href(view, page - 1)}>Previous</Link>}
           <span className="text-sm text-slate-600">Page {page}</span>
-          {details.hasMore && page < 5000 && <Link prefetch={false} className={secondary} href={href(view, page + 1)}>Next</Link>}
+          {details.hasMore && page < 5000 && <Link className={secondary} href={href(view, page + 1)}>Next</Link>}
         </nav>}
       </section>}
     </>}

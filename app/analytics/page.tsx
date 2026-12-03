@@ -1,19 +1,24 @@
 'use client'
 
 import { singleFlight } from '@/lib/single-flight'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Activity, useEffect, useRef, useState, type ReactNode } from 'react'
+import dynamic from 'next/dynamic'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { KPICard } from '@/components/dashboard/kpi-card'
-import { SimpleBarChart } from '@/components/charts/bar-chart'
 import { LoadingSpinner } from '@/components/loading'
 import { daysAgoDateKey } from '@/lib/date-range'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { demoAnalytics } from '@/lib/integrations/shopify/demo-analytics'
 import type { ShopifyAnalytics } from '@/lib/integrations/shopify/analytics'
 import { ArrowRight, Smartphone, Monitor, Tablet, RefreshCw, ShoppingBag, BarChart3, AlertCircle, TrendingDown, TrendingUp } from 'lucide-react'
+
+const SimpleBarChart = dynamic(() => import('@/components/charts/bar-chart').then(module => module.SimpleBarChart), {
+  ssr: false,
+  loading: () => <div aria-label="Loading chart" className="h-[286px] rounded-xl bg-[#f5f3fb] motion-safe:animate-pulse" />,
+})
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -194,7 +199,10 @@ function ShopifyTab({ tab, setTab }: { tab: Tab; setTab: (tab: Tab) => void }) {
     if (cached && !force) {
       applyAnalytics(cached.data)
       setInitialLoad(false)
-      if (Date.now() - cached.ts < ANALYTICS_CACHE_TTL_MS) return
+      if (Date.now() - cached.ts < ANALYTICS_CACHE_TTL_MS) {
+        setLoading(false)
+        return
+      }
     }
 
     setLoading(true)
@@ -668,7 +676,12 @@ export default function AnalyticsPage() {
       <div className="max-w-7xl mx-auto px-4 py-8">
 
         {/* Tab content */}
-        {tab === 'shopify' ? <ShopifyTab tab={tab} setTab={setTab} /> : <GoogleAnalyticsTab tab={tab} setTab={setTab} />}
+        <Activity mode={tab === 'shopify' ? 'visible' : 'hidden'}>
+          <ShopifyTab tab={tab} setTab={setTab} />
+        </Activity>
+        <Activity mode={tab === 'google' ? 'visible' : 'hidden'}>
+          <GoogleAnalyticsTab tab={tab} setTab={setTab} />
+        </Activity>
       </div>
     </div>
   )
