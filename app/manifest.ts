@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Ecom Panel',
     short_name: 'Ecom Panel',
     description: 'Your ecommerce analytics and brand dashboard.',
-    start_url: '/dashboard',
+    start_url: '/launch',
     scope: '/',
     display: 'standalone',
     background_color: '#171233',
