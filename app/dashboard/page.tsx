@@ -25,6 +25,7 @@ import { DELIVERY_STATUSES } from '@/lib/integrations/couriers/types'
 import type { Shipment } from '@/lib/integrations/couriers/types'
 import { parseCourierDate } from '@/lib/integrations/couriers/format'
 import { reportDateKey, reportDaysAgo, validateDateRange } from '@/lib/date-range'
+import { dashboardTodayStatus } from '@/lib/dashboard-today-status'
 
 // Charts are code-split so recharts stays out of the initial bundle — the
 // KPIs and layout paint immediately while the chart chunk loads in parallel.
@@ -451,6 +452,9 @@ export default function DashboardPage() {
   const rangeCaption = dashboardRangeLabel(activeRange)
   const shownCaption = dashboardRangeLabel(shownRange)
   const staleRange = rangeKey(shownRange.from, shownRange.to) !== rangeKey(activeRange.from, activeRange.to)
+  const todayStatus = !isDemo && shownCaption === 'Today'
+    ? dashboardTodayStatus(data.dataMeta)
+    : null
   const syncConnections = (data?.dataMeta?.connections || []).filter((c: any) => c.provider === 'shopify' || c.provider === 'meta')
   const trialDays = data.trial ? getTrialDaysRemaining(data.trial.trial_end) : 0
   const trialExpired = data.trial?.status === 'active' && trialDays === 0
@@ -462,11 +466,6 @@ export default function DashboardPage() {
         {loadError && <p role="status" className="panel-plain-notice mb-4 text-sm">Could not refresh {rangeCaption}. Showing the last loaded results for {shownCaption}.</p>}
         {!loadError && refreshing && staleRange && <p role="status" className="panel-plain-notice mb-4 text-sm">Loading {rangeCaption}. Still showing {shownCaption}.</p>}
         {syncNote && !loadError && <p role="status" className="panel-plain-notice mb-4 text-sm">{syncNote}</p>}
-        {!syncNote && !isDemo && !refreshing && !staleRange && rangeCaption === 'Today' &&
-          Object.values(data.dataMeta?.liveProviders ?? {}).includes('saved') &&
-          <p role="status" className="mb-4 text-sm text-muted-foreground">Live data unavailable for {['shopify', 'meta']
-            .filter(provider => data.dataMeta?.liveProviders?.[provider] === 'saved')
-            .map(provider => provider === 'shopify' ? 'Shopify' : 'Meta').join(' and ')}. Showing saved figures for that source.</p>}
         {/* Demo Banner */}
         {isDemo && (
           <DashboardCard tone="pink" className="mb-6 flex flex-col items-start justify-between gap-3 p-5 sm:flex-row sm:items-center">
@@ -501,10 +500,11 @@ export default function DashboardPage() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#312b63]">{brandName || "Dashboard"}</h1>
             <p className="mt-0.5 text-sm text-[#8d87b8]">Your business at a glance</p>
-            {!syncNote && !staleRange && !isDemo && shownCaption === 'Today' && (
-              <p className="mt-1 text-xs text-muted-foreground">
-                {['shopify', 'meta'].filter(provider => data.dataMeta?.liveProviders?.[provider] === 'live')
-                  .map(provider => provider === 'shopify' ? 'Shopify live' : 'Meta live').join(' · ')}
+            {todayStatus && !staleRange && !syncNote && !loadError && (
+              <p className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                <span>Today · Pakistan time</span>
+                <span>{todayStatus.shopify}</span>
+                <span>{todayStatus.meta}</span>
               </p>
             )}
           </div>
@@ -604,8 +604,8 @@ export default function DashboardPage() {
             <RevenueHero amount={formatCurrency(m.revenue)} range={isDemo ? 'Demo data' : shownCaption} data={data.charts.revenueByDay || []} />
             <div className="panel-kpi-values ecom-primary-metrics grid grid-cols-2 gap-2.5 sm:gap-3">
               <KPIWidget title="Orders" value={formatNumber(m.orders)} icon={ShoppingCart} spark={ordersSpark} sparkVariant="bars" />
-              <KPIWidget title="Ad Spend" value={formatCurrency(m.adSpend)} icon={Megaphone} />
-              <KPIWidget title="ROAS" value={m.roas.toFixed(2) + '×'} icon={Target} />
+              <KPIWidget title="Ad Spend" value={todayStatus?.adMetricsUnavailable ? "—" : formatCurrency(m.adSpend)} icon={Megaphone} />
+              <KPIWidget title="ROAS" value={todayStatus?.adMetricsUnavailable ? "—" : m.roas.toFixed(2) + '×'} icon={Target} />
               <KPIWidget title="Average Order" value={formatCurrency(m.aov)} icon={Wallet} />
             </div>
           </div>
