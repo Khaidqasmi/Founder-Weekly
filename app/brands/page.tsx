@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { signOut } from '@/lib/auth/actions'
 import { portalActor, portalContext, type BrandSummary } from '@/lib/brand-portal/server'
+import { isManagedBrandIdentity } from '@/lib/brand-portal/managed-rules'
 import { permittedBrand } from '@/lib/brand-portal/rules'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
@@ -34,9 +35,9 @@ export default async function BrandsPage({ searchParams }: { searchParams: Promi
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div><p className="text-sm font-semibold text-violet-700">{ctx.isClient ? 'Ecom Panel · Client view' : 'Ecom Panel · Brand dashboard'}</p>
           <h1 className="text-3xl font-bold">{stats?.brand || 'Brand Dashboard'}</h1>
-          <p className="mt-1 text-sm text-slate-600">Signed in as {actor.email}</p></div>
+          <p className="mt-1 text-sm text-slate-600">Signed in as {actor.displayEmail}</p></div>
         <div className="flex items-center gap-3">
-          {(ctx.agency || !ctx.grants.length) && <Link className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white" href="/agency">Manage agency</Link>}
+          {(ctx.agency || (!ctx.grants.length && !isManagedBrandIdentity(actor.email))) && <Link className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white" href="/agency">Manage agency</Link>}
           <form action={signOut}><button type="submit" className="rounded-lg border border-violet-200 bg-white px-4 py-2 text-sm font-semibold text-violet-800">Log out</button></form>
         </div>
       </header>

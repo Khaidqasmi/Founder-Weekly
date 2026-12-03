@@ -4,6 +4,7 @@ import { createServerSupabaseClient, createServiceRoleClient } from '@/lib/supab
 import { redirect } from 'next/navigation'
 import { TRIAL_DAYS } from '@/lib/constants'
 import { portalContext, verifiedEmail } from '@/lib/brand-portal/server'
+import { isManagedBrandIdentity } from '@/lib/brand-portal/managed-rules'
 import { safeReturnPath } from '@/lib/auth/return-path'
 
 export async function signUp(formData: FormData) {
@@ -18,7 +19,7 @@ export async function signUp(formData: FormData) {
   const businessType = formData.get('business_type') as string
   const website = formData.get('website') as string
 
-  if (!email || !password || !fullName || !businessName) {
+  if (!email || isManagedBrandIdentity(email) || !password || !fullName || !businessName) {
     return { error: 'Please fill in all required fields.' }
   }
 

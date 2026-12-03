@@ -132,7 +132,7 @@ export async function proxy(request: NextRequest) {
   // 4. Tiered rate limits — exceeding any of them earns a strike
   const isAuthSensitive =
     path.startsWith('/login') || path.startsWith('/signup') || path.startsWith('/api/oauth') ||
-    path === '/forgot-password' || path === '/reset-password' || path === '/brand-join'
+    path === '/forgot-password' || path === '/reset-password' || path === '/brand-join' || path === '/brand-login'
   if (isAuthSensitive && request.method !== 'GET' && isRateLimited(`auth:${ip}`, AUTH_LIMIT)) {
     addStrike(ip)
     return tooManyRequests(60)

@@ -153,7 +153,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         return
       }
       setIsLoggedIn(!!user)
-      setEmail(user?.email ?? null)
+      const brandLabel = user?.user_metadata?.brand_login_label
+      setEmail(user?.app_metadata.ecom_managed_brand === true && typeof brandLabel === 'string' ? brandLabel : user?.email ?? null)
     } catch {
       setIsLoggedIn(false)
       setEmail(null)

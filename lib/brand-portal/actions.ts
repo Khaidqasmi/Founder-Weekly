@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createServerSupabaseClient, createServiceRoleClient } from '@/lib/supabase/server'
 import { portalActor } from './server'
+import { isManagedBrandIdentity } from './managed-rules'
 import { normalizeEmail, panelOrigin, parseAccessEmails, uuid, validEmail } from './rules'
 
 function notice(message: string, type: 'ok' | 'error' = 'error'): never {
@@ -12,6 +13,7 @@ function notice(message: string, type: 'ok' | 'error' = 'error'): never {
 async function owner() {
   const actor = await portalActor()
   if (!actor) redirect('/login?next=/agency')
+  if (isManagedBrandIdentity(actor.email)) redirect('/brands')
   const db = createServiceRoleClient()
   const { data: agency, error } = await db.from('portal_agencies').select('id').eq('owner_id', actor.id).maybeSingle()
   if (error) notice('Could not check agency ownership.')
@@ -22,6 +24,7 @@ async function owner() {
 export async function createAgency(form: FormData) {
   const actor = await portalActor()
   if (!actor) redirect('/login?next=/agency')
+  if (isManagedBrandIdentity(actor.email)) redirect('/brands')
   const name = String(form.get('name') || '').trim()
   if (name.length < 2 || name.length > 90) notice('Enter an agency name between 2 and 90 characters.')
   const db = createServiceRoleClient()
@@ -60,7 +63,7 @@ export async function grantAccess(form: FormData) {
   const role = form.get('role')
   if (role !== 'team' && role !== 'client') notice('Choose team or client access.')
   const emails = parseAccessEmails(String(form.get('emails') || '').slice(0, 15000))
-  if (!emails.length || emails.length > 50 || emails.some(e => !validEmail(e) || e === actor.email)) {
+  if (!emails.length || emails.length > 50 || emails.some(e => !validEmail(e) || isManagedBrandIdentity(e) || e === actor.email)) {
     notice('Enter up to 50 valid emails other than the agency owner.')
   }
   if (role === 'client' && emails.length !== 1) notice('Enter one client email at a time.')
@@ -92,7 +95,7 @@ export async function revokeAccess(form: FormData) {
 export async function joinBrandPortal(_: { submitted?: boolean; error?: string }, form: FormData) {
   const email = normalizeEmail(String(form.get('email') || ''))
   const password = String(form.get('password') || '')
-  if (!validEmail(email) || password.length < 8 || new TextEncoder().encode(password).length > 72) return { error: 'Enter a valid email and a password of at least eight characters.' }
+  if (!validEmail(email) || isManagedBrandIdentity(email) || password.length < 8 || new TextEncoder().encode(password).length > 72) return { error: 'Enter a valid email and a password of at least eight characters.' }
   const db = createServiceRoleClient()
   const grant = await db.from('portal_grants').select('id').eq('email', email).limit(1)
   if (grant.error) return { error: 'Could not check access. Please try again.' }

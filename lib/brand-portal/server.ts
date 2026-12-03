@@ -19,10 +19,10 @@ export async function portalActor() {
   const client = await createServerSupabaseClient()
   const { data } = await client.auth.getUser()
   const email = verifiedEmail(data.user)
-  return data.user && email ? { id: data.user.id, email } : null
+  return data.user && email ? { id: data.user.id, email, displayEmail: typeof data.user.user_metadata?.brand_login_label === 'string' && data.user.app_metadata.ecom_managed_brand === true ? data.user.user_metadata.brand_login_label : email } : null
 }
 
-export async function portalContext(actor: NonNullable<Awaited<ReturnType<typeof portalActor>>>) {
+export async function portalContext(actor: { id: string; email: string }) {
   const db = createServiceRoleClient()
   const [owned, invited] = await Promise.all([
     db.from('portal_agencies').select('id,name').eq('owner_id', actor.id).maybeSingle(),

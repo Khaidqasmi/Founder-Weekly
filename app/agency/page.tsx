@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { portalActor } from '@/lib/brand-portal/server'
 import { createAgency, createBrand, grantAccess, linkOwnedBrand, revokeAccess } from '@/lib/brand-portal/actions'
+import { isManagedBrandIdentity } from '@/lib/brand-portal/managed-rules'
 import { panelOrigin } from '@/lib/brand-portal/rules'
 
 const input = 'w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm text-slate-900'
@@ -13,6 +14,7 @@ type Row = { id: string; business_name: string }
 export default async function AgencyPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const actor = await portalActor()
   if (!actor) redirect('/login?next=/agency')
+  if (isManagedBrandIdentity(actor.email)) redirect('/brands')
   const params = await searchParams
   const db = createServiceRoleClient()
   const owner = await db.from('portal_agencies').select('id,name').eq('owner_id', actor.id).maybeSingle()
@@ -31,7 +33,7 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
     const linked = new Set(((links.data || []) as { workspace_id: string }[]).map(r => r.workspace_id))
     brands = ((owned.data || []) as Row[]).filter(r => linked.has(r.id))
     available = ((owned.data || []) as Row[]).filter(r => !linked.has(r.id))
-    grants = access.data || []
+    grants = (access.data || []).filter((row: { email: string }) => !isManagedBrandIdentity(row.email))
   } else {
     const assigned = await db.from('portal_grants').select('id').eq('email', actor.email).limit(1)
     if (assigned.error) throw new Error('Could not check agency access')
@@ -56,7 +58,12 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
         <section className="grid gap-4 md:grid-cols-2">
           <article className={card}>
             <h2 className="text-lg font-bold">Brands</h2>
-            <p className="text-sm text-slate-600">{brands.length ? brands.map(b => b.business_name).join(' · ') : 'No brands linked yet.'}</p>
+            {brands.length ? <ul className="space-y-2">
+              {brands.map(b => <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-100 px-3 py-2 text-sm">
+                <span className="font-medium">{b.business_name}</span>
+                <Link className="font-semibold text-violet-800 underline" href={'/agency/brands/' + b.id}>Onboard brand</Link>
+              </li>)}
+            </ul> : <p className="text-sm text-slate-600">No brands linked yet.</p>}
             <form action={createBrand} className="flex flex-wrap items-end gap-2">
               <div className="min-w-40 flex-1"><label htmlFor="brand-name" className="mb-1 block text-sm font-medium">New brand name</label>
                 <input className={input} id="brand-name" name="name" minLength={2} maxLength={90} required /></div>
