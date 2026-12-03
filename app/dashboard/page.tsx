@@ -17,11 +17,10 @@ import {
   getROASByCampaign, getOrderStatusBreakdown, calculateAdRevenue,
   calculateCODOrders, calculateConfirmedCODOrders, calculateCancelledOrders,
 } from '@/lib/calculations'
-import { fetchAllShipments } from '@/lib/integrations/couriers/client'
 import { DELIVERY_STATUSES } from '@/lib/integrations/couriers/types'
 import type { Shipment } from '@/lib/integrations/couriers/types'
 import { parseCourierDate } from '@/lib/integrations/couriers/format'
-import { daysAgoDateKey, isDateInRange } from '@/lib/date-range'
+import { daysAgoDateKey, isDateInRange, validateDateRange } from '@/lib/date-range'
 
 // Charts are code-split so recharts stays out of the initial bundle — the
 // KPIs and layout paint immediately while the chart chunk loads in parallel.
@@ -120,19 +119,34 @@ function PriorityBadge({ priority }: { priority: string }) {
   return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${styles}`}>{priority}</span>
 }
 
-/* ---------- Client-side range cache (module scope: survives remounts) ---------- */
+/* ---------- On-demand dashboard data ---------- */
 
 const CACHE_TTL_MS = 60_000
-const rangeCache = new Map<string, { data: any; ts: number }>()
+const DATE_RANGE_KEY = 'ecom-panel-dashboard-range'
+const STOCK_PAGE_SIZE = 12
+type RangeCache = Map<string, { data: any; ts: number }>
 type RangeResult = { data: any | null; status: number; error?: string }
-const inflight = new Map<string, Promise<RangeResult>>()
+type Inflight = Map<string, Promise<RangeResult>>
+
+function initialDateRange() {
+  const today = daysAgoDateKey(0)
+  try {
+    const raw = sessionStorage.getItem(DATE_RANGE_KEY)
+    const saved = raw ? JSON.parse(raw) : null
+    if (saved && typeof saved.from === 'string' && typeof saved.to === 'string' &&
+        ((!saved.from && !saved.to) || !validateDateRange(saved.from, saved.to))) {
+      return { from: saved.from, to: saved.to }
+    }
+  } catch {}
+  return { from: today, to: today }
+}
 
 function rangeKey(from?: string, to?: string) {
   return `${from || ''}|${to || ''}`
 }
 
 // Single fetch per range: dedupes concurrent requests for the same key.
-function fetchRange(from?: string, to?: string): Promise<RangeResult> {
+function fetchRange(rangeCache: RangeCache, inflight: Inflight, from?: string, to?: string): Promise<RangeResult> {
   const key = rangeKey(from, to)
   const existing = inflight.get(key)
   if (existing) return existing
@@ -148,7 +162,12 @@ function fetchRange(from?: string, to?: string): Promise<RangeResult> {
         const res = await fetch(url, { cache: 'no-store' })
         const apiData = await res.json().catch(() => ({}))
         if (res.ok && apiData.metrics) {
+          rangeCache.delete(key)
           rangeCache.set(key, { data: apiData, ts: Date.now() })
+          if (rangeCache.size > 12) {
+            const oldest = rangeCache.keys().next().value
+            if (oldest !== undefined) rangeCache.delete(oldest)
+          }
           return { data: apiData, status: res.status }
         }
 
@@ -180,41 +199,59 @@ export default function DashboardPage() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [dateFrom, setDateFrom] = useState(daysAgoDateKey(0))
   const [dateTo, setDateTo] = useState(daysAgoDateKey(0))
+  const [activeRange, setActiveRange] = useState({ from: daysAgoDateKey(0), to: daysAgoDateKey(0) })
+  const [stockPage, setStockPage] = useState(0)
+  const [loadError, setLoadError] = useState('')
   const [syncing, setSyncing] = useState<string | null>(null)
   const [courierShipments, setCourierShipments] = useState<Shipment[]>([])
   const fetchSeq = useRef(0)
+  // Keep private data in this mounted dashboard, not in a shared module cache.
+  const rangeCache = useRef<RangeCache>(new Map())
+  const inflight = useRef<Inflight>(new Map())
+  const chosenRange = useRef(activeRange)
 
   async function fetchDashboard(from?: string, to?: string) {
     const seq = ++fetchSeq.current
-    const result = await fetchRange(from, to)
-    // Ignore responses that arrive after a newer request (fast date switching)
-    if (seq !== fetchSeq.current) return true
+    const result = await fetchRange(rangeCache.current, inflight.current, from, to)
+    if (seq !== fetchSeq.current) return null
     if (result.data) {
       setData({ ...result.data, isDemo: false })
       setIsLoggedIn(true)
+      setLoadError('')
       setLoading(false)
-      return true
+    } else if (result.status === 401) {
+      rangeCache.current.clear()
+      setData(buildDemoData())
+      setIsLoggedIn(false)
+      setLoadError('')
+      setLoading(false)
+    } else {
+      setLoadError(result.error || 'Dashboard data could not be loaded.')
+      setLoading(false)
     }
-    if (result.status !== 401 && result.error) toast.error(result.error)
-    return false
+    return result
   }
 
   async function switchRange(from: string, to: string) {
+    const invalid = (from || to) && validateDateRange(from, to)
+    if (invalid) { toast.error(invalid); return }
     setDateFrom(from)
     setDateTo(to)
+    setActiveRange({ from, to })
+    chosenRange.current = { from, to }
+    setLoadError('')
+    try { sessionStorage.setItem(DATE_RANGE_KEY, JSON.stringify({ from, to })) } catch {}
 
-    // Serve from cache instantly, then revalidate in the background
-    const cached = rangeCache.get(rangeKey(from || undefined, to || undefined))
-    const fresh = cached && Date.now() - cached.ts < CACHE_TTL_MS
-    if (cached) {
-      fetchSeq.current++ // invalidate any in-flight older request
+    const cached = rangeCache.current.get(rangeKey(from, to))
+    if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+      fetchSeq.current++
       setData({ ...cached.data, isDemo: false })
+      setRefreshing(false)
+      return
     }
-    if (fresh) return
 
-    if (!cached) setRefreshing(true)
-    await fetchDashboard(from || undefined, to || undefined)
-    setRefreshing(false)
+    setRefreshing(true)
+    if (await fetchDashboard(from || undefined, to || undefined)) setRefreshing(false)
   }
 
   async function handleSync(provider: string) {
@@ -231,8 +268,9 @@ export default function DashboardPage() {
         toast.success(`${provider} synced: ${newCount} new, ${result.result?.updated || 0} updated`)
         notify({ kind: 'success', title: 'Sync completed', message: `${provider}: ${newCount} new, ${result.result?.updated || 0} updated` })
         if (newCount > 0) notify({ kind: 'info', title: `${newCount} new order${newCount !== 1 ? 's' : ''}`, message: `Synced from ${provider}` })
-        rangeCache.clear() // synced data invalidates every cached range
-        fetchDashboard(dateFrom || undefined, dateTo || undefined)
+        rangeCache.current.clear()
+        const { from, to } = chosenRange.current
+        await fetchDashboard(from || undefined, to || undefined)
       } else {
         toast.error(result.error)
         notify({ kind: 'error', title: 'Sync failed', message: `${provider}: ${result.error}` })
@@ -245,34 +283,25 @@ export default function DashboardPage() {
   }
 
   useEffect(() => {
-    async function init() {
-      const found = await fetchDashboard(dateFrom, dateTo)
-      if (!found) {
-        setData(buildDemoData())
-        setLoading(false)
-      } else {
-        // Warm the cache for the common presets so switching is instant
-        const idle = () => {
-          for (const p of DATE_PRESETS.slice(0, 5)) {
-            const from = p.all ? undefined : daysAgoDateKey(p.fromDays || 0)
-            const to = p.all ? undefined : daysAgoDateKey(p.toDays || 0)
-            if (!rangeCache.has(rangeKey(from, to))) fetchRange(from, to)
-          }
-        }
-        if ('requestIdleCallback' in window) (window as any).requestIdleCallback(idle, { timeout: 3000 })
-        else setTimeout(idle, 1500)
-      }
-    }
-    init()
+    const { from, to } = initialDateRange()
+    setDateFrom(from)
+    setDateTo(to)
+    setActiveRange({ from, to })
+    chosenRange.current = { from, to }
+    // Fetch only the selected range. The other date presets load on demand.
+    fetchDashboard(from || undefined, to || undefined)
+    return () => { fetchSeq.current++ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
+    if (loading || !isLoggedIn || !hasCourierCredentials()) return
     let cancelled = false
 
     async function loadCourierShipments() {
-      if (!hasCourierCredentials()) return
       try {
+        const { fetchAllShipments } = await import('@/lib/integrations/couriers/client')
+        if (cancelled) return
         const result = await fetchAllShipments()
         if (!cancelled) setCourierShipments(result.shipments)
       } catch {
@@ -280,22 +309,26 @@ export default function DashboardPage() {
       }
     }
 
-    loadCourierShipments()
+    const timeout = window.setTimeout(loadCourierShipments, 300)
     return () => {
       cancelled = true
+      window.clearTimeout(timeout)
     }
-  }, [])
+  }, [loading, isLoggedIn])
 
   useEffect(() => {
     if (!isLoggedIn) return
     const interval = setInterval(() => {
       // Skip background polling when the tab is hidden to cut server load
       if (document.hidden) return
-      fetchDashboard(dateFrom || undefined, dateTo || undefined)
-    }, 30000)
+      const { from, to } = chosenRange.current
+      void fetchDashboard(from || undefined, to || undefined).then(result => {
+        if (result && !document.hidden) setRefreshing(false)
+      })
+    }, 60000)
     return () => clearInterval(interval)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoggedIn, dateFrom, dateTo])
+  }, [isLoggedIn])
 
   // Stable identity for the mapped chart array so the memoized chart skips re-render
   const topProductsChart = useMemo(
@@ -315,7 +348,7 @@ export default function DashboardPage() {
   const courierStatusBreakdown = useMemo(() => {
     const breakdown: Record<string, number> = {}
     courierShipments
-      .filter((shipment) => inDashboardDateRange(shipmentActivityDate(shipment), dateFrom, dateTo))
+      .filter((shipment) => inDashboardDateRange(shipmentActivityDate(shipment), activeRange.from, activeRange.to))
       .forEach((shipment) => {
         const key = shipment.deliveryStatus || 'unknown'
         const label = DELIVERY_STATUSES[key]?.label || key
@@ -325,7 +358,7 @@ export default function DashboardPage() {
     return Object.entries(breakdown)
       .map(([label, value]) => ({ label, value }))
       .sort((a, b) => b.value - a.value)
-  }, [courierShipments, dateFrom, dateTo])
+  }, [courierShipments, activeRange])
   const statusBreakdownData = courierStatusBreakdown.length > 0
     ? courierStatusBreakdown
     : data?.charts?.orderStatusBreakdown || []
@@ -351,6 +384,24 @@ export default function DashboardPage() {
     )
   }
 
+  if (!data) {
+    return <div className="mx-auto max-w-7xl px-4 py-8">
+      <DashboardCard className="space-y-3 p-5">
+        <h1 className="text-lg font-semibold text-[#312b63]">Dashboard could not load</h1>
+        {loadError && <p role="alert" className="text-sm text-[#4a4477]">{loadError}</p>}
+        <button type="button" className="rounded-full bg-[#6d64b8] px-4 py-2 text-sm font-semibold text-white"
+          onClick={() => {
+            setLoading(true)
+            const { from, to } = chosenRange.current
+            void fetchDashboard(from || undefined, to || undefined)
+          }}>Try again</button>
+      </DashboardCard>
+    </div>
+  }
+
+  const lowStockCount = data.lowStockProducts.length
+  const shownStockPage = Math.min(stockPage, Math.max(0, Math.ceil(lowStockCount / STOCK_PAGE_SIZE) - 1))
+  const stockStart = shownStockPage * STOCK_PAGE_SIZE
   const m = data.metrics
   const isDemo = data.isDemo
   const trialDays = data.trial ? getTrialDaysRemaining(data.trial.trial_end) : 0
@@ -360,6 +411,7 @@ export default function DashboardPage() {
     <div className="min-h-screen bg-[#f5f3fb] text-[#312b63]">
       <div className="mx-auto max-w-7xl px-4 py-8">
 
+        {loadError && <p role="status" className="mb-4 rounded-xl bg-[#ffe4ef] p-3 text-sm text-[#722244]">Could not refresh. Showing the previous results.</p>}
         {/* Demo Banner */}
         {isDemo && (
           <DashboardCard tone="pink" className="mb-6 flex flex-col items-start justify-between gap-3 p-5 sm:flex-row sm:items-center">
@@ -411,11 +463,12 @@ export default function DashboardPage() {
                 {DATE_PRESETS.map((p) => {
                   const from = p.all ? '' : daysAgoDateKey(p.fromDays || 0)
                   const to = p.all ? '' : daysAgoDateKey(p.toDays || 0)
-                  const active = dateFrom === from && dateTo === to
+                  const active = activeRange.from === from && activeRange.to === to
                   return (
                     <button
                       key={p.label}
                       onClick={() => switchRange(from, to)}
+                      aria-pressed={active}
                       className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                         active
                           ? 'bg-gradient-to-r from-[#ec4899] to-[#d946ef] text-white shadow-[0_4px_14px_rgba(236,72,153,0.4)]'
@@ -549,7 +602,7 @@ export default function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.lowStockProducts.map((p: any) => {
+                    {data.lowStockProducts.slice(stockStart, stockStart + STOCK_PAGE_SIZE).map((p: any) => {
                       const reorder = Number(p.reorder_level) || 0
                       const pct = reorder > 0 ? Math.min(100, (Number(p.current_stock) / reorder) * 100) : 0
                       return (
@@ -571,6 +624,17 @@ export default function DashboardPage() {
                   </tbody>
                 </table>
               </div>
+              {lowStockCount > STOCK_PAGE_SIZE && (
+                <nav aria-label="Low stock pages" className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6d64b8]">
+                  <span aria-live="polite">{stockStart + 1}–{Math.min(stockStart + STOCK_PAGE_SIZE, lowStockCount)} of {lowStockCount} products</span>
+                  <div className="flex gap-2">
+                    <button type="button" className="rounded-full border border-[#e4defa] px-3 py-1.5 disabled:opacity-40"
+                      disabled={shownStockPage === 0} onClick={() => setStockPage(shownStockPage - 1)}>Previous</button>
+                    <button type="button" className="rounded-full border border-[#e4defa] px-3 py-1.5 disabled:opacity-40"
+                      disabled={stockStart + STOCK_PAGE_SIZE >= lowStockCount} onClick={() => setStockPage(shownStockPage + 1)}>Next</button>
+                  </div>
+                </nav>
+              )}
             </DashboardCard>
           </div>
 

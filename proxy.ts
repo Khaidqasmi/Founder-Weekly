@@ -147,6 +147,13 @@ export async function proxy(request: NextRequest) {
     return tooManyRequests(60)
   }
 
+  // This API independently verifies the user via Supabase and returns 401
+  // without a valid session. Avoid a second auth lookup in proxy; rate limits
+  // and the route's workspace check still apply.
+  if (path === '/api/dashboard' && request.method === 'GET') {
+    return NextResponse.next({ request })
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
