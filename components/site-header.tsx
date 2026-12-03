@@ -7,8 +7,7 @@ import { Button } from '@/components/ui/button'
 import { LinkButton } from '@/components/link-button'
 import { signOut } from '@/lib/auth/actions'
 import { BarChart3, FileText, Upload, ListChecks, Settings, CreditCard, Plug, Menu, X, Truck, Clock, TrendingUp } from 'lucide-react'
-import { useState, useEffect, useCallback } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { useState, useEffect } from 'react'
 
 const appLinks = [
   { href: '/dashboard', label: 'Dashboard', icon: BarChart3 },
@@ -38,41 +37,9 @@ const marketingLinks = [
 const isAppPage = (path: string) =>
   ['/dashboard', '/analytics', '/meta', '/couriers', '/history', '/data', '/actions', '/reports', '/integrations', '/settings', '/billing', '/onboarding', '/admin'].some((p) => path.startsWith(p))
 
-export function SiteHeader() {
+export function SiteHeader({ isLoggedIn, checked }: { isLoggedIn: boolean; checked: boolean }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
-  const [checked, setChecked] = useState(false)
-
-  const refreshAuth = useCallback(async () => {
-    try {
-      const supabase = createClient()
-      const { data: { user } } = await supabase.auth.getUser()
-      setIsLoggedIn(!!user)
-    } catch {
-      setIsLoggedIn(false)
-    } finally {
-      setChecked(true)
-    }
-  }, [])
-
-  useEffect(() => {
-    refreshAuth()
-  }, [pathname, refreshAuth])
-
-  useEffect(() => {
-    try {
-      const supabase = createClient()
-      const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
-        refreshAuth()
-      })
-
-      return () => subscription.unsubscribe()
-    } catch {
-      // Supabase not configured (e.g. missing env in local dev) — auth stays logged out.
-    }
-  }, [refreshAuth])
-
   useEffect(() => {
     setOpen(false)
   }, [pathname])
@@ -84,7 +51,7 @@ export function SiteHeader() {
   return (
     <nav className="border-b border-white/10 bg-[#221c4e] sticky top-0 z-50">
       <div className="relative max-w-7xl mx-auto px-4 h-20 flex items-center justify-between">
-        <Link
+        <Link prefetch={false}
           href="/"
           className="absolute left-1/2 -translate-x-1/2 lg:static lg:translate-x-0 shrink-0"
           aria-label="Ecom Panel home"
@@ -99,7 +66,7 @@ export function SiteHeader() {
         {/* Desktop links */}
         <div className="hidden lg:flex items-center gap-1 overflow-x-auto">
           {links.map((item) => (
-            <Link
+            <Link prefetch={false}
               key={item.href}
               href={item.href}
               className={cn(
@@ -135,7 +102,7 @@ export function SiteHeader() {
       {open && (
         <div className="lg:hidden border-t px-4 py-3 space-y-1 bg-[#221c4e] max-h-[70vh] overflow-y-auto">
           {links.map((item) => (
-            <Link
+            <Link prefetch={false}
               key={item.href}
               href={item.href}
               onClick={() => setOpen(false)}
@@ -150,8 +117,8 @@ export function SiteHeader() {
 
           {!inApp && (
             <>
-              <Link href="/privacy" className="block px-3 py-2 text-sm text-[#a79fd6]">Privacy</Link>
-              <Link href="/terms" className="block px-3 py-2 text-sm text-[#a79fd6]">Terms</Link>
+              <Link prefetch={false} href="/privacy" className="block px-3 py-2 text-sm text-[#a79fd6]">Privacy</Link>
+              <Link prefetch={false} href="/terms" className="block px-3 py-2 text-sm text-[#a79fd6]">Terms</Link>
             </>
           )}
 

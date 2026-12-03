@@ -1,5 +1,6 @@
 'use client'
 
+import { singleFlight } from '@/lib/single-flight'
 import { useEffect, useRef, useState } from 'react'
 import { KPICard } from '@/components/dashboard/kpi-card'
 import { SimpleBarChart } from '@/components/charts/bar-chart'
@@ -96,7 +97,6 @@ const PRESETS = [
 ]
 
 const META_CACHE_TTL_MS = 60_000
-const metaRangeCache = new Map<string, { data: MetaData; ts: number }>()
 
 function dateInputValue(date: Date) {
   return date.toISOString().split('T')[0]
@@ -231,8 +231,10 @@ export default function MetaPage() {
   const [expandedCampaign, setExpandedCampaign] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PAUSED'>('ALL')
   const fetchSequence = useRef(0)
+  const metaRangeCache = useRef(new Map<string, { data: MetaData; ts: number }>()).current
+  const metaInflight = useRef(new Map<string, Promise<{ ok: boolean; data: any }>>()).current
 
-  async function fetchData(p = preset, range = customRange) {
+  async function fetchData(p = preset, range = customRange, force = false) {
     const sequence = ++fetchSequence.current
     const cacheKey = p === 'custom' ? `${p}:${range.since}:${range.until}` : p
     const cached = metaRangeCache.get(cacheKey)
@@ -241,7 +243,7 @@ export default function MetaPage() {
     if (cached) {
       setData(cached.data)
       setIsDemo(false)
-      if (Date.now() - cached.ts < META_CACHE_TTL_MS) return
+      if (!force && Date.now() - cached.ts < META_CACHE_TTL_MS) { setLoading(false); return }
     }
 
     setLoading(!cached)
@@ -254,24 +256,16 @@ export default function MetaPage() {
         params.set('until', range.until)
       }
 
-      let res: Response | null = null
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        try {
-          res = await fetch(`/api/meta/data?${params.toString()}`, { cache: 'no-store' })
-          if (res.status < 500 || attempt === 1) break
-        } catch (requestError) {
-          if (attempt === 1) throw requestError
-        }
-        await new Promise((resolve) => setTimeout(resolve, 250))
-      }
-      if (!res) throw new Error('Meta data request failed')
+      const res = await singleFlight(metaInflight, cacheKey, async () => {
+        const response = await fetch('/api/meta/data?' + params, { cache: 'no-store' })
+        return { ok: response.ok, data: await response.json() }
+      })
       if (sequence !== fetchSequence.current) return
       if (!res.ok) {
-        const e = await res.json()
-        if (e.demo) { setIsDemo(true); setData(DEMO) }
-        else throw new Error(e.error || 'Failed to fetch Meta data')
+        if (res.data.demo) { setIsDemo(true); setData(DEMO) }
+        else throw new Error(res.data.error || 'Failed to fetch Meta data')
       } else {
-        const d = await res.json()
+        const d = res.data
         metaRangeCache.set(cacheKey, { data: d, ts: Date.now() })
         setData(d); setIsDemo(false)
       }
@@ -284,7 +278,10 @@ export default function MetaPage() {
     if (sequence === fetchSequence.current) setLoading(false)
   }
 
-  useEffect(() => { fetchData() }, [])
+  useEffect(() => {
+    void fetchData()
+    return () => { fetchSequence.current++ }
+  }, [])
 
   const filteredCampaigns = data.campaigns.filter(c => statusFilter === 'ALL' || c.status === statusFilter)
   const filteredAds = data.ads.filter(a => statusFilter === 'ALL' || a.status === statusFilter)
@@ -316,7 +313,7 @@ export default function MetaPage() {
                 {data.adAccountId}
               </span>
             )}
-            <button onClick={() => { fetchData(); toast.info('Refreshing…') }} disabled={loading}
+            <button onClick={() => { fetchData(preset, customRange, true); toast.info('Refreshing…') }} disabled={loading}
               className="flex items-center gap-1.5 text-xs border border-[#e4defa] rounded-lg px-3 py-2 hover:border-[#e4defa] transition-colors disabled:opacity-50">
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
             </button>

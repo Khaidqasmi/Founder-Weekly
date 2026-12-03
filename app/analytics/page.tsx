@@ -1,5 +1,6 @@
 'use client'
 
+import { singleFlight } from '@/lib/single-flight'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -157,27 +158,8 @@ function LandingPageChange({ change }: { change?: number | null }) {
 
 // ─── Shopify Analytics Tab ───────────────────────────────────────────────────
 
-// Module-scope cache so revisiting a recently viewed range is instant
 const ANALYTICS_CACHE_TTL_MS = 60_000
-const analyticsCache = new Map<string, { data: ShopifyAnalytics; ts: number }>()
 type AnalyticsResult = { status: number; ok: boolean; body: any }
-const analyticsInflight = new Map<string, Promise<AnalyticsResult>>()
-
-// Dedupes concurrent requests for the same range; body is parsed once and shared.
-function fetchAnalyticsDeduped(from: string, to: string, force = false): Promise<AnalyticsResult> {
-  const key = `${from}|${to}`
-  const existing = analyticsInflight.get(key)
-  if (existing && !force) return existing
-  const p = (async () => {
-    const params = new URLSearchParams({ from, to })
-    if (force) params.set('_ts', String(Date.now()))
-    const res = await fetch(`/api/analytics?${params.toString()}`, { cache: 'no-store' })
-    const body = await res.json().catch(() => ({}))
-    return { status: res.status, ok: res.ok, body }
-  })().finally(() => analyticsInflight.delete(key))
-  analyticsInflight.set(key, p)
-  return p
-}
 
 function ShopifyTab({ tab, setTab }: { tab: Tab; setTab: (tab: Tab) => void }) {
   const [data, setData] = useState<ShopifyAnalytics>(demoAnalytics)
@@ -192,6 +174,8 @@ function ShopifyTab({ tab, setTab }: { tab: Tab; setTab: (tab: Tab) => void }) {
   const [dateTo, setDateTo] = useState(daysAgoDateKey(0))
   const [dataSource, setDataSource] = useState<'shopifyql' | 'estimated' | 'demo'>('demo')
   const fetchSeqRef = useRef(0)
+  const analyticsCache = useRef(new Map<string, { data: ShopifyAnalytics; ts: number }>()).current
+  const analyticsInflight = useRef(new Map<string, Promise<AnalyticsResult>>()).current
 
   function applyAnalytics(d: ShopifyAnalytics) {
     setData(d)
@@ -217,7 +201,11 @@ function ShopifyTab({ tab, setTab }: { tab: Tab; setTab: (tab: Tab) => void }) {
     setError('')
     setWarning('')
     try {
-      const res = await fetchAnalyticsDeduped(from, to, force)
+      const res = await singleFlight(analyticsInflight, `${from}|${to}`, async () => {
+        const params = new URLSearchParams({ from, to })
+        const response = await fetch('/api/analytics?' + params, { cache: 'no-store' })
+        return { status: response.status, ok: response.ok, body: await response.json().catch(() => ({})) }
+      })
       if (isStale()) return
       if (res.status === 401) {
         setConnected(false)
@@ -269,7 +257,10 @@ function ShopifyTab({ tab, setTab }: { tab: Tab; setTab: (tab: Tab) => void }) {
     }
   }
 
-  useEffect(() => { fetchData(dateFrom, dateTo, true) }, [])
+  useEffect(() => {
+    void fetchData(dateFrom, dateTo)
+    return () => { fetchSeqRef.current++ }
+  }, [])
 
   return (
     <div>

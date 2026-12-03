@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { PendingSubmit } from '@/components/pending-submit'
 import { redirect } from 'next/navigation'
 import { signOut } from '@/lib/auth/actions'
 import { portalActor, portalContext, type BrandSummary } from '@/lib/brand-portal/server'
@@ -37,8 +38,8 @@ export default async function BrandsPage({ searchParams }: { searchParams: Promi
           <h1 className="text-3xl font-bold">{stats?.brand || 'Brand Dashboard'}</h1>
           <p className="mt-1 text-sm text-slate-600">Signed in as {actor.displayEmail}</p></div>
         <div className="flex items-center gap-3">
-          {(ctx.agency || (!ctx.grants.length && !isManagedBrandIdentity(actor.email))) && <Link className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white" href="/agency">Manage agency</Link>}
-          <form action={signOut}><button type="submit" className="rounded-lg border border-violet-200 bg-white px-4 py-2 text-sm font-semibold text-violet-800">Log out</button></form>
+          {(ctx.agency || (!ctx.grants.length && !isManagedBrandIdentity(actor.email))) && <Link prefetch={false} className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white" href="/agency">Manage agency</Link>}
+          <form action={signOut}><PendingSubmit type="submit" className="rounded-lg border border-violet-200 bg-white px-4 py-2 text-sm font-semibold text-violet-800">Log out</PendingSubmit></form>
         </div>
       </header>
       {(stats || ctx.brands.length > 1) && <form method="get" action="/brands" className="flex flex-wrap items-end gap-3 rounded-xl border border-violet-100 bg-white p-4">

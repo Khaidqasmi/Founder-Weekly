@@ -147,12 +147,12 @@ export async function proxy(request: NextRequest) {
     return tooManyRequests(60)
   }
 
-  // This API independently verifies the user via Supabase and returns 401
-  // without a valid session. Avoid a second auth lookup in proxy; rate limits
-  // and the route's workspace check still apply.
-  if (path === '/api/dashboard' && request.method === 'GET') {
-    return NextResponse.next({ request })
-  }
+  // These handlers already verify the user themselves. Keep request limits,
+  // but do not make a duplicate Auth call before the handler runs.
+  if (
+    (request.method === 'GET' && ['/api/dashboard', '/api/analytics', '/api/meta/data'].includes(path)) ||
+    (request.method === 'POST' && path === '/api/integrations/sync')
+  ) return NextResponse.next({ request })
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -180,9 +180,10 @@ export async function proxy(request: NextRequest) {
     },
   })
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // Verify the signed JWT for routing and refresh cookies as needed. Sensitive
+  // pages and API handlers still enforce their own server-side authorization.
+  const { data: auth } = await supabase.auth.getClaims()
+  const signedIn = Boolean(auth?.claims.sub)
 
   // Pages that strictly require login — dashboard stays open for demo mode
   // (demo shows only fake sample data; real business data always requires login)
@@ -192,13 +193,13 @@ export async function proxy(request: NextRequest) {
   const isProtected = protectedPaths.some((p) => path.startsWith(p))
   const isAuth = authPaths.some((p) => path.startsWith(p))
 
-  if (isProtected && !user) {
+  if (isProtected && !signedIn) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     return NextResponse.redirect(url)
   }
 
-  if (isAuth && user) {
+  if (isAuth && signedIn) {
     const url = request.nextUrl.clone()
     const next = url.searchParams.get('next')
     url.pathname = next === '/brands' || next === '/agency' || next === '/agency/brands/new' ? next : '/dashboard'

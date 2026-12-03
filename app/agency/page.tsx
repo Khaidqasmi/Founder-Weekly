@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { PendingSubmit } from '@/components/pending-submit'
 import { redirect } from 'next/navigation'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { portalActor } from '@/lib/brand-portal/server'
@@ -43,7 +44,7 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div><p className="text-sm font-semibold text-violet-700">Ecom Panel</p><h1 className="text-3xl font-bold">Agency access</h1>
           <p className="mt-1 text-sm text-slate-600">{agency?.name || 'Set up your agency to manage brand access.'}</p></div>
-        <Link className={primary} href="/brands">Open Brand Dashboard</Link>
+        <Link prefetch={false} className={primary} href="/brands">Open Brand Dashboard</Link>
       </header>
       {params.ok && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{params.ok}</p>}
       {params.error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{params.error}</p>}
@@ -51,19 +52,19 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
         <form action={createAgency} className={card}>
           <label htmlFor="agency-name" className="block text-sm font-semibold">Agency name</label>
           <input className={input} id="agency-name" name="name" placeholder="Ecom Ventures" minLength={2} maxLength={90} required />
-          <button className={primary} type="submit">Create agency</button>
+          <PendingSubmit className={primary} type="submit">Create agency</PendingSubmit>
         </form>
       ) : <>
         <section className="grid gap-4 md:grid-cols-2">
           <article className={card}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-bold">Brands</h2>
-              {canAddBrand(actor) && <Link className={primary} href={addBrandPath}>Add brand</Link>}
+              {canAddBrand(actor) && <Link prefetch={false} className={primary} href={addBrandPath}>Add brand</Link>}
             </div>
             {brands.length ? <ul className="space-y-2">
               {brands.map(b => <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-100 px-3 py-2 text-sm">
                 <span className="font-medium">{b.business_name}</span>
-                <Link className="font-semibold text-violet-800 underline" href={'/agency/brands/' + b.id}>Onboard brand</Link>
+                <Link prefetch={false} className="font-semibold text-violet-800 underline" href={'/agency/brands/' + b.id}>Onboard brand</Link>
               </li>)}
             </ul> : <p className="text-sm text-slate-600">No brands linked yet.</p>}
           </article>
@@ -78,7 +79,7 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
             <p className="text-sm text-slate-600">Team members can switch between every brand in this agency, including brands added later.</p>
             <label htmlFor="team-emails" className="block text-sm font-medium">Team emails</label>
             <textarea className={input} id="team-emails" name="emails" placeholder="One email per line or comma-separated" rows={3} maxLength={15000} required />
-            <button className={primary} type="submit">Give team access</button>
+            <PendingSubmit className={primary} type="submit">Give team access</PendingSubmit>
           </form>
           <form className={card} action={grantAccess}>
             <input type="hidden" name="role" value="client" />
@@ -91,7 +92,7 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
               <option value="" disabled>{brands.length ? 'Select one brand' : 'Add a brand first'}</option>
               {brands.map(b => <option key={b.id} value={b.id}>{b.business_name}</option>)}
             </select>
-            <button className={primary + ' disabled:opacity-40'} type="submit" disabled={!brands.length}>Give client access</button>
+            <PendingSubmit className={primary + ' disabled:opacity-40'} type="submit" disabled={!brands.length}>Give client access</PendingSubmit>
           </form>
         </section>
         <section className={card}>
@@ -102,7 +103,7 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
               <div className="min-w-0"><p className="break-all font-medium">{g.email}</p>
                 <p className="text-sm text-slate-600">{g.role === 'team' ? 'Agency team · All brands' : 'Client · ' + (brands.find(b => b.id === g.workspace_id)?.business_name || 'Assigned brand')}</p></div>
               <form action={revokeAccess}><input type="hidden" name="grant" value={g.id} />
-                <button type="submit" className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700" aria-label={'Remove access for ' + g.email}>Remove access</button>
+                <PendingSubmit type="submit" className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700" aria-label={'Remove access for ' + g.email}>Remove access</PendingSubmit>
               </form>
             </li>)}
           </ul>

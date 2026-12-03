@@ -9,7 +9,7 @@ import {
   BarChart3, FileText, Upload, ListChecks, Settings, CreditCard, Plug,
   Menu, X, Truck, Clock, TrendingUp, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react'
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { AIAssistant } from '@/components/ai-assistant/ai-assistant'
 
@@ -58,7 +58,7 @@ function NavLinks({
       {links.map((item) => {
         const active = pathname === item.href
         return (
-          <Link
+          <Link prefetch={false}
             key={item.href}
             href={item.href}
             onClick={onNavigate}
@@ -95,7 +95,7 @@ function SidebarFooter({
   if (!checked || isLoggedIn) return null
   if (collapsed) {
     return (
-      <Link
+      <Link prefetch={false}
         href="/signup"
         title="Start Free Trial"
         className="group relative flex items-center justify-center rounded-xl bg-gradient-to-r from-[#ec4899] to-[#a855f7] py-2.5 text-white shadow-[0_4px_14px_rgba(236,72,153,0.4)] transition-opacity hover:opacity-90"
@@ -106,7 +106,7 @@ function SidebarFooter({
     )
   }
   return (
-    <Link
+    <Link prefetch={false}
       href="/signup"
       className="block rounded-full bg-gradient-to-r from-[#ec4899] to-[#a855f7] px-4 py-2.5 text-center text-sm font-semibold text-white shadow-[0_4px_14px_rgba(236,72,153,0.4)] transition-opacity hover:opacity-90"
     >
@@ -140,58 +140,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     })
   }
 
-  const refreshAuth = useCallback(async () => {
-    try {
-      const supabase = createClient()
-      const { data: { user } } = await supabase.auth.getUser()
-      const nextUser = user?.id || null
-      const previousUser = sessionUser.current
-      sessionUser.current = nextUser
-      if (previousUser !== undefined && previousUser !== nextUser && isAppPage(window.location.pathname)) {
-        try { localStorage.removeItem('fw-notifications') } catch {}
-        window.location.replace(nextUser ? '/dashboard' : '/login')
-        return
-      }
-      setIsLoggedIn(!!user)
-      const brandLabel = user?.user_metadata?.brand_login_label
-      setEmail(user?.app_metadata.ecom_managed_brand === true && typeof brandLabel === 'string' ? brandLabel : user?.email ?? null)
-    } catch {
-      setIsLoggedIn(false)
-      setEmail(null)
-    } finally {
-      setChecked(true)
-    }
-  }, [])
-
-  useEffect(() => {
-    refreshAuth()
-  }, [pathname, refreshAuth])
-
-  useEffect(() => {
-    window.addEventListener('focus', refreshAuth)
-    return () => window.removeEventListener('focus', refreshAuth)
-  }, [refreshAuth])
-
   useEffect(() => {
     try {
       const supabase = createClient()
+      // The initial session and subsequent changes already include the user.
+      // Use it only for display; page/API access is verified on the server.
       const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-        const nextUser = session?.user.id || null
+        const user = session?.user
+        const nextUser = user?.id || null
         const previousUser = sessionUser.current
         sessionUser.current = nextUser
-        if ((event === 'SIGNED_OUT' || (previousUser !== undefined && previousUser !== nextUser)) && isAppPage(window.location.pathname)) {
-          // Reload rather than retaining client components from a different account.
+        const path = window.location.pathname
+        const privateView = isAppPage(path) || /^\/(agency|brands|brand-connections)(\/|$)/.test(path)
+        if ((event === 'SIGNED_OUT' || (previousUser !== undefined && previousUser !== nextUser)) && privateView) {
+          // A full navigation discards all rendered data from the previous account.
           try { localStorage.removeItem('fw-notifications') } catch {}
-          window.location.replace(nextUser ? '/dashboard' : '/login')
+          window.location.replace(nextUser ? '/launch' : '/login')
           return
         }
-        refreshAuth()
+        setIsLoggedIn(!!user)
+        const label = user?.user_metadata?.brand_login_label
+        setEmail(user?.app_metadata.ecom_managed_brand === true && typeof label === 'string' ? label : user?.email ?? null)
+        setChecked(true)
       })
       return () => subscription.unsubscribe()
     } catch {
-      // Supabase not configured (e.g. missing env in local dev) — auth stays logged out.
+      setChecked(true)
     }
-  }, [refreshAuth])
+  }, [])
 
   useEffect(() => {
     setOpen(false)
@@ -201,7 +177,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!isAppPage(pathname)) {
     return (
       <>
-        <SiteHeader />
+        <SiteHeader isLoggedIn={isLoggedIn} checked={checked} />
         <main className="flex-1">{children}</main>
       </>
     )
@@ -216,7 +192,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Mobile drawer always shows the full expanded menu.
   const drawerInner = (
     <>
-      <Link href="/dashboard" className="mb-6 flex items-center px-2" aria-label="Ecom Panel home">
+      <Link prefetch={false} href="/dashboard" className="mb-6 flex items-center px-2" aria-label="Ecom Panel home">
         <img src="/ecom-panel-logo.png" alt="Ecom Panel" className="h-11 w-auto max-w-[180px] object-contain" />
       </Link>
       <nav className="no-scrollbar flex-1 overflow-y-auto overflow-x-hidden pr-1">
@@ -244,11 +220,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <div className={cn('mb-6 flex items-center', expanded ? 'px-2' : 'justify-center')}>
           {expanded ? (
-            <Link href="/dashboard" aria-label="Ecom Panel home">
+            <Link prefetch={false} href="/dashboard" aria-label="Ecom Panel home">
               <img src="/ecom-panel-logo.png" alt="Ecom Panel" className="h-11 w-auto max-w-[160px] object-contain" />
             </Link>
           ) : (
-            <Link
+            <Link prefetch={false}
               href="/dashboard"
               aria-label="Ecom Panel home"
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8b5cf6] to-[#ec4899] text-white shadow-[0_4px_14px_rgba(139,92,246,0.4)]"

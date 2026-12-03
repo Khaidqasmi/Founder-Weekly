@@ -11,7 +11,7 @@ interface LinkButtonProps extends VariantProps<typeof buttonVariants> {
 
 export function LinkButton({ href, children, variant, size, className }: LinkButtonProps) {
   return (
-    <Link href={href} className={cn(buttonVariants({ variant, size }), className)}>
+    <Link prefetch={false} href={href} className={cn(buttonVariants({ variant, size }), className)}>
       {children}
     </Link>
   )

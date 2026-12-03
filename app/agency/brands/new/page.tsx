@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { PendingSubmit } from '@/components/pending-submit'
 import { createBrand, linkOwnedBrand } from '@/lib/brand-portal/actions'
 import { requireBrandCreator } from '@/lib/brand-portal/brand-creation'
 
@@ -20,7 +21,7 @@ export default async function AddBrandPage({ searchParams }: { searchParams: Pro
   return (
     <main className="mx-auto min-h-[75vh] w-full max-w-2xl space-y-5 px-4 py-8 text-slate-900 sm:px-8">
       <header className="space-y-2">
-        <Link href="/agency" className="text-sm font-semibold text-violet-800 underline">Back to Agency Access</Link>
+        <Link prefetch={false} href="/agency" className="text-sm font-semibold text-violet-800 underline">Back to Agency Access</Link>
         <p className="text-sm font-semibold text-violet-700">{agency.name} · Owner only</p>
         <h1 className="text-3xl font-bold">Add a brand</h1>
         <p className="text-sm text-slate-600">Create a separate brand dashboard, then set up its logins and integrations.</p>
@@ -29,7 +30,7 @@ export default async function AddBrandPage({ searchParams }: { searchParams: Pro
       <form action={createBrand} className={card}>
         <label htmlFor="brand-name" className="block text-sm font-semibold">Brand name</label>
         <input className={field} id="brand-name" name="name" minLength={2} maxLength={90} placeholder="e.g. Home & Decor" required />
-        <button className={primary} type="submit">Create brand</button>
+        <PendingSubmit className={primary} type="submit">Create brand</PendingSubmit>
       </form>
       {available.length > 0 && (
         <form action={linkOwnedBrand} className={card}>
@@ -40,7 +41,7 @@ export default async function AddBrandPage({ searchParams }: { searchParams: Pro
             <option value="" disabled>Select workspace</option>
             {available.map(row => <option key={row.id} value={row.id}>{row.business_name}</option>)}
           </select>
-          <button className={primary} type="submit">Link workspace</button>
+          <PendingSubmit className={primary} type="submit">Link workspace</PendingSubmit>
         </form>
       )}
     </main>

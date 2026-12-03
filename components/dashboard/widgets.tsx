@@ -522,13 +522,13 @@ export function ProfileBlock({ email, checked }: { email: string | null; checked
   if (!email) {
     return (
       <div className="flex items-center gap-2">
-        <Link
+        <Link prefetch={false}
           href="/login"
           className="rounded-full px-3.5 py-1.5 text-sm font-medium text-white/80 transition-colors hover:text-white"
         >
           Log In
         </Link>
-        <Link
+        <Link prefetch={false}
           href="/signup"
           className="rounded-full bg-gradient-to-r from-[#ec4899] to-[#a855f7] px-4 py-1.5 text-sm font-semibold text-white shadow-[0_4px_14px_rgba(236,72,153,0.4)] transition-opacity hover:opacity-90"
         >
@@ -558,10 +558,10 @@ export function ProfileBlock({ email, checked }: { email: string | null; checked
       {open && (
         <div className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-2xl border border-[#eeeaf9] bg-white py-1.5 shadow-[0_16px_50px_rgba(93,77,190,0.25)]">
           <p className="truncate border-b border-[#f0ecfb] px-4 py-2.5 text-xs font-semibold text-[#8d87b8]">{email}</p>
-          <Link href="/billing" onClick={close} className={menuItem}>
+          <Link prefetch={false} href="/billing" onClick={close} className={menuItem}>
             <CreditCard className="h-4 w-4 text-[#8b5cf6]" /> Billing
           </Link>
-          <Link href="/settings" onClick={close} className={menuItem}>
+          <Link prefetch={false} href="/settings" onClick={close} className={menuItem}>
             <Settings className="h-4 w-4 text-[#8b5cf6]" /> Settings
           </Link>
           <form action={signOut}>

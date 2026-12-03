@@ -14,6 +14,8 @@ export function DevToolsSync() {
     if (saved === 'dark') document.documentElement.classList.add('dark')
     else document.documentElement.classList.remove('dark')
 
+    if (process.env.NODE_ENV === 'production') return
+
     function applyTheme(dark: boolean) {
       if (dark) {
         document.documentElement.classList.add('dark')

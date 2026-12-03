@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { PendingSubmit } from '@/components/pending-submit'
 import { ownedBrand } from '@/lib/brand-portal/managed-server'
 import { panelOrigin } from '@/lib/brand-portal/rules'
 import { setManagedBrandLoginActive } from '@/lib/brand-portal/managed-actions'
@@ -26,7 +27,7 @@ export default async function BrandOnboardingPage({ params, searchParams }: { pa
   const loginUrl = panelOrigin + '/brand-login?brand=' + workspace.id
   return <main className="mx-auto min-h-[75vh] w-full max-w-6xl space-y-6 px-4 py-8 text-slate-900 sm:px-8">
     <header className="space-y-2">
-      <Link href="/agency" className="text-sm font-semibold text-violet-800 underline">Back to Agency Access</Link>
+      <Link prefetch={false} href="/agency" className="text-sm font-semibold text-violet-800 underline">Back to Agency Access</Link>
       <p className="text-sm font-semibold text-violet-700">{agency.name} · Brand onboarding</p>
       <h1 className="text-3xl font-bold">{workspace.business_name}</h1>
       <p className="text-sm text-slate-600">Set up logins and connect data for this brand without changing your other brands.</p>
@@ -43,7 +44,7 @@ export default async function BrandOnboardingPage({ params, searchParams }: { pa
         <h2 className="text-lg font-bold">2. Open the brand login</h2>
         <a href={loginUrl} className="block break-all text-sm font-semibold text-violet-800 underline">{loginUrl}</a>
         <p className="text-sm text-slate-600">Open this link in a separate browser profile or a private window so your agency login stays signed in. Use the operator login for setup. Share this link with the client alongside their viewer credentials, not the operator password.</p>
-        <Link href={'/brands?brand=' + brand} className="text-sm text-violet-800 underline">Preview this brand’s dashboard as agency owner</Link>
+        <Link prefetch={false} href={'/brands?brand=' + brand} className="text-sm text-violet-800 underline">Preview this brand’s dashboard as agency owner</Link>
       </article>
     </section>
     <section className={card}>
@@ -66,7 +67,7 @@ export default async function BrandOnboardingPage({ params, searchParams }: { pa
         {list.map(x => <li key={x.id} className="space-y-2 py-3">
           <p className="break-all font-medium">{x.login_email}</p>
           <p className="text-sm text-slate-600">{x.access_role === 'operator' ? 'Brand operator' : 'Client viewer'} · {x.disabled_at ? 'Disabled' : 'Active'}</p>
-          <form action={setManagedBrandLoginActive.bind(null, brand, x.id, !!x.disabled_at)}><button type="submit" className="text-sm font-medium text-violet-800 underline">{x.disabled_at ? 'Enable login' : 'Disable login'}</button></form>
+          <form action={setManagedBrandLoginActive.bind(null, brand, x.id, !!x.disabled_at)}><PendingSubmit type="submit" className="text-sm font-medium text-violet-800 underline">{x.disabled_at ? 'Enable login' : 'Disable login'}</PendingSubmit></form>
           <details className="rounded-lg border border-violet-100 p-3">
             <summary className="cursor-pointer text-sm font-semibold text-violet-800">Change password</summary>
             <div className="mt-3 max-w-md"><BrandAccountForm brand={brand} account={x.id} /></div>

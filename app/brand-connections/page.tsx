@@ -7,7 +7,7 @@ export default async function BrandConnectionsPage() {
   const operator = await currentBrandOperator()
   if (!operator) return <main className="mx-auto max-w-xl space-y-3 px-4 py-10">
     <h1 className="text-xl font-bold">Brand Operator required</h1><p>Use this brand’s login link and the Operator credentials assigned by your agency.</p>
-    <Link href="/brand-login" className="text-violet-900 underline">Brand login</Link>
+    <Link prefetch={false} href="/brand-login" className="text-violet-900 underline">Brand login</Link>
   </main>
   const { data } = await operator.db.from('integration_connections').select('provider,status').eq('workspace_id', operator.workspace.id)
   const connected = (data || []) as { provider: string; status: string }[]
@@ -26,7 +26,7 @@ export default async function BrandConnectionsPage() {
     </section>
     <section className={card}><h2 className="text-lg font-bold">Sync and other providers</h2>
       <p className="text-sm text-slate-600">Use Integrations to run a sync or connect other providers when their sign-in is configured. Your courier credentials are also managed there.</p>
-      <div className="flex flex-wrap gap-4 text-sm"><Link href="/integrations" className="text-violet-800 underline">Open Integrations and Sync</Link><Link href="/dashboard" className="text-violet-800 underline">Open this brand’s dashboard</Link></div>
+      <div className="flex flex-wrap gap-4 text-sm"><Link prefetch={false} href="/integrations" className="text-violet-800 underline">Open Integrations and Sync</Link><Link prefetch={false} href="/dashboard" className="text-violet-800 underline">Open this brand’s dashboard</Link></div>
     </section>
   </main>
 }

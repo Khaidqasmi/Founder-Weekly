@@ -1,5 +1,6 @@
 'use client'
 
+import { singleFlight } from '@/lib/single-flight'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { LinkButton } from '@/components/link-button'
@@ -145,49 +146,35 @@ function rangeKey(from?: string, to?: string) {
   return `${from || ''}|${to || ''}`
 }
 
-// Single fetch per range: dedupes concurrent requests for the same key.
+function rememberRange(cache: RangeCache, key: string, data: RangeResult['data']) {
+  cache.delete(key)
+  cache.set(key, { data, ts: Date.now() })
+  if (cache.size > 12) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
+}
+
+// Same-range calls share a request; failures wait for a deliberate retry.
 function fetchRange(rangeCache: RangeCache, inflight: Inflight, from?: string, to?: string): Promise<RangeResult> {
   const key = rangeKey(from, to)
-  const existing = inflight.get(key)
-  if (existing) return existing
-
-  const params = new URLSearchParams()
-  if (from) params.set('from', from)
-  if (to) params.set('to', to)
-  const url = params.size ? `/api/dashboard?${params}` : '/api/dashboard'
-
-  const p = (async () => {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        const res = await fetch(url, { cache: 'no-store' })
-        const apiData = await res.json().catch(() => ({}))
-        if (res.ok && apiData.metrics) {
-          rangeCache.delete(key)
-          rangeCache.set(key, { data: apiData, ts: Date.now() })
-          if (rangeCache.size > 12) {
-            const oldest = rangeCache.keys().next().value
-            if (oldest !== undefined) rangeCache.delete(oldest)
-          }
-          return { data: apiData, status: res.status }
-        }
-
-        if (res.status < 500 || attempt === 1) {
-          return { data: null, status: res.status, error: apiData.error || 'Dashboard data could not be loaded.' }
-        }
-      } catch (error) {
-        if (attempt === 1) {
-          return { data: null, status: 0, error: error instanceof Error ? error.message : 'Network error' }
-        }
+  return singleFlight(inflight, key, async () => {
+    const params = new URLSearchParams()
+    if (from) params.set('from', from)
+    if (to) params.set('to', to)
+    const url = params.size ? '/api/dashboard?' + params : '/api/dashboard'
+    try {
+      const res = await fetch(url, { cache: 'no-store' })
+      const apiData = await res.json().catch(() => ({}))
+      if (res.ok && apiData.metrics) {
+        rememberRange(rangeCache, key, apiData)
+        return { data: apiData, status: res.status }
       }
-
-      await new Promise((resolve) => setTimeout(resolve, 250))
+      return { data: null, status: res.status, error: apiData.error || 'Dashboard data could not be loaded.' }
+    } catch (error) {
+      return { data: null, status: 0, error: error instanceof Error ? error.message : 'Network error' }
     }
-    return { data: null, status: 0, error: 'Dashboard data could not be loaded.' }
-  })().finally(() => {
-    inflight.delete(key)
   })
-  inflight.set(key, p)
-  return p
 }
 
 /* ---------- Page ---------- */
@@ -204,6 +191,9 @@ export default function DashboardPage() {
   const [loadError, setLoadError] = useState('')
   const [syncing, setSyncing] = useState<string | null>(null)
   const [courierShipments, setCourierShipments] = useState<Shipment[]>([])
+  const [courierBusy, setCourierBusy] = useState(false)
+  const syncBusy = useRef(false)
+  const courierPending = useRef(false)
   const fetchSeq = useRef(0)
   // Keep private data in this mounted dashboard, not in a shared module cache.
   const rangeCache = useRef<RangeCache>(new Map())
@@ -255,12 +245,16 @@ export default function DashboardPage() {
   }
 
   async function handleSync(provider: string) {
+    if (syncBusy.current) return
+    syncBusy.current = true
     setSyncing(provider)
+    const range = chosenRange.current
+    const key = rangeKey(range.from, range.to)
     try {
       const res = await fetch('/api/integrations/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider }),
+        body: JSON.stringify({ provider, dashboardRange: range }),
       })
       const result = await res.json()
       if (res.ok) {
@@ -269,8 +263,16 @@ export default function DashboardPage() {
         notify({ kind: 'success', title: 'Sync completed', message: `${provider}: ${newCount} new, ${result.result?.updated || 0} updated` })
         if (newCount > 0) notify({ kind: 'info', title: `${newCount} new order${newCount !== 1 ? 's' : ''}`, message: `Synced from ${provider}` })
         rangeCache.current.clear()
-        const { from, to } = chosenRange.current
-        await fetchDashboard(from || undefined, to || undefined)
+        const current = chosenRange.current
+        if (result.dashboard && rangeKey(current.from, current.to) === key) {
+          fetchSeq.current++
+          rememberRange(rangeCache.current, key, result.dashboard)
+          setData({ ...result.dashboard, isDemo: false })
+          setLoadError('')
+          setRefreshing(false)
+        } else if (!result.dashboard) {
+          toast.info('Sync completed. Use Refresh data to update this view.')
+        }
       } else {
         toast.error(result.error)
         notify({ kind: 'error', title: 'Sync failed', message: `${provider}: ${result.error}` })
@@ -278,8 +280,34 @@ export default function DashboardPage() {
     } catch (err: any) {
       toast.error(err.message)
       notify({ kind: 'error', title: 'Sync failed', message: `${provider}: ${err.message}` })
+    } finally {
+      syncBusy.current = false
+      setSyncing(null)
     }
-    setSyncing(null)
+  }
+
+  async function refreshData() {
+    if (refreshing) return
+    const { from, to } = chosenRange.current
+    setRefreshing(true)
+    if (await fetchDashboard(from || undefined, to || undefined)) setRefreshing(false)
+  }
+
+  async function loadCourierStatuses() {
+    if (courierPending.current) return
+    courierPending.current = true
+    setCourierBusy(true)
+    try {
+      const { fetchAllShipments } = await import('@/lib/integrations/couriers/client')
+      const result = await fetchAllShipments()
+      setCourierShipments(result.shipments)
+      if (!result.shipments.length) toast.info('No courier shipments found.')
+    } catch {
+      toast.error('Courier statuses could not be loaded.')
+    } finally {
+      courierPending.current = false
+      setCourierBusy(false)
+    }
   }
 
   useEffect(() => {
@@ -293,42 +321,6 @@ export default function DashboardPage() {
     return () => { fetchSeq.current++ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  useEffect(() => {
-    if (loading || !isLoggedIn || !hasCourierCredentials()) return
-    let cancelled = false
-
-    async function loadCourierShipments() {
-      try {
-        const { fetchAllShipments } = await import('@/lib/integrations/couriers/client')
-        if (cancelled) return
-        const result = await fetchAllShipments()
-        if (!cancelled) setCourierShipments(result.shipments)
-      } catch {
-        if (!cancelled) setCourierShipments([])
-      }
-    }
-
-    const timeout = window.setTimeout(loadCourierShipments, 300)
-    return () => {
-      cancelled = true
-      window.clearTimeout(timeout)
-    }
-  }, [loading, isLoggedIn])
-
-  useEffect(() => {
-    if (!isLoggedIn) return
-    const interval = setInterval(() => {
-      // Skip background polling when the tab is hidden to cut server load
-      if (document.hidden) return
-      const { from, to } = chosenRange.current
-      void fetchDashboard(from || undefined, to || undefined).then(result => {
-        if (result && !document.hidden) setRefreshing(false)
-      })
-    }, 60000)
-    return () => clearInterval(interval)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoggedIn])
 
   // Stable identity for the mapped chart array so the memoized chart skips re-render
   const topProductsChart = useMemo(
@@ -448,7 +440,10 @@ export default function DashboardPage() {
             <p className="mt-0.5 text-sm text-[#8d87b8]">Your business at a glance</p>
           </div>
           <div className="flex items-center gap-2">
-            {refreshing && <RefreshCw className="h-4 w-4 animate-spin text-[#ec4899]" />}
+            {isLoggedIn && <button type="button" onClick={refreshData} disabled={refreshing}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#e4defa] bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50">
+              <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin text-[#ec4899]' : ''}`} /> {refreshing ? 'Loading…' : 'Refresh data'}
+            </button>}
             {isDemo && (
               <span className="inline-flex items-center rounded-full bg-[#f3e8ff] px-3 py-1 text-xs font-semibold text-[#9333ea]">Demo Mode</span>
             )}
@@ -558,7 +553,13 @@ export default function DashboardPage() {
             <BarChartWidget data={data.charts.adSpendByCampaign} title="Ad Spend by Campaign" from="#8b5cf6" to="#c4b5fd" />
             <BarChartWidget data={data.charts.roasByCampaign} title="ROAS by Campaign" from="#d946ef" to="#f0abfc" />
             <BarChartWidget data={topProductsChart} title="Top Products by Revenue" from="#6d64b8" to="#a78bfa" />
-            <DonutChartWidget data={statusBreakdownData} title={statusBreakdownTitle} centerLabel="Orders" />
+            <div className="space-y-2">
+              <DonutChartWidget data={statusBreakdownData} title={statusBreakdownTitle} centerLabel="Orders" />
+              {isLoggedIn && hasCourierCredentials() && <button type="button" onClick={loadCourierStatuses} disabled={courierBusy}
+                className="rounded-lg border border-[#e4defa] bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50">
+                {courierBusy ? 'Loading courier statuses…' : 'Load courier statuses'}
+              </button>}
+            </div>
           </div>
 
           {/* Tables */}
