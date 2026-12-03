@@ -1,6 +1,7 @@
 'use client'
 
 import { usePanelAccess } from '@/components/panel-access'
+import { CourierConnections } from '@/components/courier-connections'
 
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -13,15 +14,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { KPICard } from '@/components/dashboard/kpi-card'
 import { LoadingSpinner } from '@/components/loading'
 import { COURIER_PROVIDERS, DELIVERY_STATUSES } from '@/lib/integrations/couriers/types'
-import type { Shipment, CourierProvider } from '@/lib/integrations/couriers/types'
-import { fetchAllShipments, fetchAllRemittances, getCourierConnections, saveCourierConnection, removeCourierConnection } from '@/lib/integrations/couriers/client'
-import type { Remittance } from '@/lib/integrations/couriers/client'
+import type { Shipment } from '@/lib/integrations/couriers/types'
+import { fetchAllShipments, fetchAllRemittances, getCourierConnections, getCourierConnectionStatus } from '@/lib/integrations/couriers/client'
+import type { CourierConnectionStatus, Remittance } from '@/lib/integrations/couriers/client'
 import { parseCourierDate, formatCompactPKR } from '@/lib/integrations/couriers/format'
 import { formatCurrency, formatNumber } from '@/lib/utils'
 import { toast } from 'sonner'
 import { notify } from '@/lib/notifications'
 import { createClient } from '@/lib/supabase/client'
-import { Eye, EyeOff, RefreshCw, Search, Upload, X, ZoomIn, FileText, ExternalLink } from 'lucide-react'
+import { RefreshCw, Search, Upload, X, ZoomIn, FileText, ExternalLink } from 'lucide-react'
 
 const RECEIPTS_KEY = 'fw-cod-receipts'
 const PAGE_SIZE = 25
@@ -320,77 +321,6 @@ function CodReceiptsSection({ couriers }: { couriers: string[] }) {
   )
 }
 
-function CourierSetupCard({ provider, onCredentialsChange }: { provider: CourierProvider; onCredentialsChange?: () => void }) {
-  const [values, setValues] = useState<Record<string, string>>({})
-  const [showKeys, setShowKeys] = useState<Record<string, boolean>>({})
-  const [saved, setSaved] = useState(false)
-
-  const [saving, setSaving] = useState(false)
-  useEffect(() => {
-    getCourierConnections().then(ids => setSaved(ids.includes(provider.id))).catch(() => setSaved(false))
-  }, [provider.id])
-
-  async function handleSave() {
-    setSaving(true)
-    try {
-      await saveCourierConnection(provider.id, values)
-      provider.fields.forEach(f => localStorage.removeItem(`fwgr_${f.key}`))
-      setValues({})
-      setSaved(true)
-      onCredentialsChange?.()
-      toast.success(`${provider.name} credentials saved to your account`)
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not save connection') }
-    finally { setSaving(false) }
-  }
-
-  async function handleRemove() {
-    try {
-      await removeCourierConnection(provider.id)
-      setValues({})
-      setSaved(false)
-      onCredentialsChange?.()
-      toast.success(`${provider.name} disconnected`)
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not disconnect') }
-  }
-
-  return (
-    <div className="border rounded-lg p-4">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <span className="text-xl">{provider.logo}</span>
-          <span className="font-medium text-sm">{provider.name}</span>
-        </div>
-        {saved ? (
-          <Badge className="bg-green-500/15 text-green-700 text-xs">Connected</Badge>
-        ) : (
-          <Badge variant="secondary" className="text-xs">Not Set</Badge>
-        )}
-      </div>
-      <div className="space-y-2">
-        {provider.fields.map((f) => (
-          <div key={f.key} className="flex gap-1">
-            <Input
-              type={showKeys[f.key] ? 'text' : 'password'}
-              value={values[f.key] || ''}
-              onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
-              placeholder={f.placeholder}
-              className="text-xs font-mono h-8"
-            />
-            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => setShowKeys((p) => ({ ...p, [f.key]: !p[f.key] }))}>
-              {showKeys[f.key] ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-            </Button>
-          </div>
-        ))}
-      </div>
-      <div className="flex gap-2 mt-3">
-        <Button size="sm" className="h-7 text-xs" onClick={handleSave} disabled={saving}>Save</Button>
-        {saved && <Button size="sm" variant="outline" className="h-7 text-xs" onClick={handleRemove}>Remove</Button>}
-        <a href={provider.docsUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-400 hover:underline ml-auto self-center">Docs</a>
-      </div>
-    </div>
-  )
-}
-
 function StatusBadge({ status }: { status: string }) {
   const info = DELIVERY_STATUSES[status] || DELIVERY_STATUSES.unknown
   const colorMap = {
@@ -419,7 +349,8 @@ export default function CouriersPage() {
   const [loading, setLoading] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
   const [isDemo, setIsDemo] = useState(false)
-  const [connectedCouriers, setConnectedCouriers] = useState<string[]>([])
+  const [connectionStatus, setConnectionStatus] = useState<CourierConnectionStatus | null>(null)
+  const connectedCouriers = COURIER_PROVIDERS.filter(p => connectionStatus?.providers.includes(p.id)).map(p => p.id === "trax" ? "Trax" : p.name)
   const [showSetup, setShowSetup] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -427,24 +358,22 @@ export default function CouriersPage() {
   const [dateFilter, setDateFilter] = useState('all')
   const [page, setPage] = useState(1)
 
-  async function readConnectedCouriers() {
-    const ids = await getCourierConnections()
-    return COURIER_PROVIDERS.filter(provider => ids.includes(provider.id)).map(provider => provider.name)
-  }
-
-  async function refreshConnectedCouriers() {
-    try { setConnectedCouriers(await readConnectedCouriers()) }
-    catch { setConnectedCouriers([]) }
-    await refreshData()
-  }
-
   async function refreshData() {
     setLoading(true)
     setErrors([])
     try {
-      const connected = await readConnectedCouriers()
-      setConnectedCouriers(connected)
-      const result = await fetchAllShipments()
+      const results = await Promise.allSettled([
+        getCourierConnectionStatus().then(status => { setConnectionStatus(status); return status }),
+        fetchAllShipments(),
+      ])
+      const [connections, shipments] = results
+      if (connections.status === 'rejected') {
+        setConnectionStatus(null)
+        throw connections.reason
+      }
+      if (shipments.status === 'rejected') throw shipments.reason
+      const connected = connections.value.providers
+      const result = shipments.value
       if (result.shipments.length > 0) {
         setShipments(result.shipments)
         setIsDemo(false)
@@ -462,7 +391,6 @@ export default function CouriersPage() {
     } catch (err: any) {
       setErrors([err.message])
       setShipments([])
-      setConnectedCouriers([])
       setIsDemo(false)
     }
     setLoading(false)
@@ -565,8 +493,8 @@ export default function CouriersPage() {
             <p className="text-sm text-[#6d64b8] mt-0.5">Track all your shipments across couriers in one place</p>
           </div>
           <div className="flex gap-2">
-            {!readOnly && <Button variant="outline" size="sm" onClick={() => setShowSetup(!showSetup)}>
-              {showSetup ? 'Hide Setup' : 'Connect Couriers'}
+            {connectionStatus && <Button variant="outline" size="sm" onClick={() => setShowSetup(!showSetup)}>
+              {showSetup ? 'Hide courier settings' : connectionStatus.canEdit ? (connectionStatus.providers.length ? 'Courier settings' : 'Connect courier') : 'View connections'}
             </Button>}
             <Button size="sm" onClick={refreshData} disabled={loading}>
               <RefreshCw className={`w-4 h-4 mr-1 ${loading ? 'animate-spin' : ''}`} />
@@ -596,6 +524,10 @@ export default function CouriersPage() {
           </div>
         )}
 
+        {connectionStatus && connectionStatus.providers.length === 0 && !isDemo && (
+          <p className="mb-4 text-sm text-muted-foreground">No courier connected yet.</p>
+        )}
+
         {/* Errors */}
         {errors.length > 0 && (
           <div role="alert" className="mb-6 space-y-1 text-sm">
@@ -604,18 +536,17 @@ export default function CouriersPage() {
         )}
 
         {/* Courier Setup */}
-        {!readOnly && showSetup && (
+        {connectionStatus && showSetup && (
           <Card className="mb-6">
-            <CardHeader>
-              <CardTitle className="text-lg">Connect Your Courier Portals</CardTitle>
-              <p className="text-xs text-[#6d64b8]">API keys are stored in your browser only — never sent to our servers.</p>
-            </CardHeader>
+            <CardHeader><CardTitle className="text-lg">Courier connections</CardTitle></CardHeader>
             <CardContent>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                {COURIER_PROVIDERS.map((p) => (
-                  <CourierSetupCard key={p.id} provider={p} onCredentialsChange={refreshConnectedCouriers} />
-                ))}
-              </div>
+              <CourierConnections status={connectionStatus} onSaved={provider => {
+                setConnectionStatus(previous => previous
+                  ? { ...previous, providers: [...new Set([...previous.providers, provider])] }
+                  : previous)
+                setIsDemo(false)
+                if (isDemo) setShipments([])
+              }} />
             </CardContent>
           </Card>
         )}

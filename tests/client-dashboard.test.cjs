@@ -41,6 +41,7 @@ test('brand viewer uses only the assigned workspace without acquiring writable m
   const account = await h.resolve()
   assert.equal(account.workspaceId, 'assigned-brand')
   assert.equal(account.readOnly, true)
+  assert.equal(account.canEditCouriers, true)
   assert.equal(account.supabase, h.db)
   assert.ok(h.filters.some(([table, key, value]) => table === 'portal_managed_logins' && key === 'auth_user_id' && value === h.user.id))
   assert.ok(h.filters.some(([table, key, value]) => table === 'portal_grants' && key === 'workspace_id' && value === 'assigned-brand'))
@@ -60,7 +61,9 @@ test('client navigation permits reports and courier reads while denying configur
   for (const page of ['/integrations', '/agency', '/agency/team', '/billing', '/settings', '/data', '/brand-connections']) assert.equal(clientRequestAllowed(page, 'GET'), false)
   assert.equal(clientRequestAllowed('/api/integrations/sync', 'POST'), true)
   assert.equal(clientRequestAllowed('/api/couriers/connections', 'GET'), true)
-  assert.equal(clientRequestAllowed('/api/couriers/connections', 'POST'), false)
+  assert.equal(clientRequestAllowed('/api/couriers/connections', 'POST'), true)
+  assert.equal(clientRequestAllowed('/api/integrations', 'POST'), false)
+  assert.equal(clientRequestAllowed('/api/couriers/data', 'POST'), false)
   assert.equal(clientRequestAllowed('/api/couriers/connections', 'DELETE'), false)
 })
 

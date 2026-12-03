@@ -8,6 +8,7 @@ export function clientRequestAllowed(path: string, method: string) {
   if (method === 'GET' && ['/manifest.webmanifest', '/sw.js'].includes(path)) return true
   if (!path.startsWith('/api/')) return isClientSection(path) || ['/brands', '/launch', '/brand-login', '/login'].includes(path)
   if (method === 'GET') return ['/api/panel-session', '/api/dashboard', '/api/analytics', '/api/meta/data', '/api/couriers/connections', '/api/couriers/data'].includes(path)
-  // Refresh imports data from an already configured account; it cannot change credentials.
-  return method === 'POST' && path === '/api/integrations/sync'
+  // Clients can only submit courier credentials to the dedicated endpoint.
+  // The handler still checks their active grant and assigned workspace.
+  return method === 'POST' && ['/api/integrations/sync', '/api/couriers/connections'].includes(path)
 }

@@ -9,7 +9,7 @@ type Client = Awaited<ReturnType<typeof createServerSupabaseClient>>
 // A viewer deliberately has no workspace membership: membership would also
 // grant writes through existing RLS policies. Resolve their read access here,
 // on the server, and scope every downstream query to this verified workspace.
-export async function resolvePanelAccount(client: Client, user: User) {
+export async function resolvePanelAccount(client: Client, user: User, scope?: 'courier') {
   const email = verifiedEmail(user)
   if (!email) return null
   if (user.app_metadata?.ecom_managed_brand === true || isManagedBrandIdentity(email)) {
@@ -28,15 +28,25 @@ export async function resolvePanelAccount(client: Client, user: User) {
       .select('id,business_name').eq('id', login.workspace_id).maybeSingle()
     if (workspaceError) throw workspaceError
     if (!workspace) return null
-    return { supabase: db as Client, workspaceId: workspace.id as string, readOnly: true, brandName: workspace.business_name as string }
+    return { supabase: db as Client, workspaceId: workspace.id as string, readOnly: true, canEditCouriers: true, brandName: workspace.business_name as string }
   }
+  // Courier credentials for a provisioned Client must target the assigned
+  // brand even if that email also has an unrelated personal workspace.
+  const scoped = scope === 'courier' ? await portalContext({ id: user.id, email }) : null
+  if (scoped && !scoped.agency && scoped.grants.some(grant => grant.role === 'team')) return null
+  if (scoped?.isClient) {
+    if (scoped.brands.length !== 1) return null
+    return { supabase: createServiceRoleClient() as Client, workspaceId: scoped.brands[0].id, readOnly: true,
+      canEditCouriers: true, brandName: scoped.brands[0].business_name }
+  }
+
   const { data: member, error } = await client.from('workspace_members')
     .select('workspace_id').eq('user_id', user.id).maybeSingle()
   if (error) throw error
   if (member) return { supabase: client, workspaceId: member.workspace_id as string, readOnly: false, brandName: '' }
-  const context = await portalContext({ id: user.id, email })
+  const context = scoped ?? await portalContext({ id: user.id, email })
   if (!context.isClient || context.brands.length !== 1) return null
-  return { supabase: createServiceRoleClient() as Client, workspaceId: context.brands[0].id, readOnly: true, brandName: context.brands[0].business_name }
+  return { supabase: createServiceRoleClient() as Client, workspaceId: context.brands[0].id, readOnly: true, canEditCouriers: true, brandName: context.brands[0].business_name }
 }
 
 export async function panelDataAccount() {

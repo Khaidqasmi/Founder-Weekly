@@ -19,13 +19,23 @@ async function courierRequest(path: string, init?: RequestInit) {
   return data
 }
 
-export async function getCourierConnections(): Promise<string[]> {
-  const data = await courierRequest('/api/couriers/connections')
-  return data.providers || []
+function connectionsPath(brand?: string) {
+  return '/api/couriers/connections' + (brand ? '?' + new URLSearchParams({ brand }) : '')
 }
 
-export async function saveCourierConnection(provider: string, credentials: Record<string, string>) {
-  await courierRequest('/api/couriers/connections', {
+export interface CourierConnectionStatus { providers: string[]; canEdit: boolean }
+
+export async function getCourierConnectionStatus(brand?: string, signal?: AbortSignal): Promise<CourierConnectionStatus> {
+  const data = await courierRequest(connectionsPath(brand), { signal })
+  return { providers: data.providers || [], canEdit: data.canEdit === true }
+}
+
+export async function getCourierConnections(): Promise<string[]> {
+  return (await getCourierConnectionStatus()).providers
+}
+
+export async function saveCourierConnection(provider: string, credentials: Record<string, string>, brand?: string) {
+  await courierRequest(connectionsPath(brand), {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ provider, credentials }),
   })

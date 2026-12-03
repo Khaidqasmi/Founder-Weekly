@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { PendingSubmit } from '@/components/pending-submit'
+import { BrandCourierConnections } from '@/components/courier-connections'
 import { ownedBrand } from '@/lib/brand-portal/managed-server'
 import { setManagedBrandLoginActive } from '@/lib/brand-portal/managed-actions'
 import { renameAgencyBrand } from '@/lib/brand-portal/actions'
@@ -92,12 +93,16 @@ export default async function BrandEditPage({ params, searchParams }: {
           </> : <ConnectForm provider={provider.id} brand={workspace.id} account={account} />}
         </article>
       })}
+      <article className={card + ' md:col-span-2'}>
+        <h2 className="text-lg font-bold">Courier</h2>
+        <BrandCourierConnections key={workspace.id} brand={workspace.id} />
+      </article>
       <Link prefetch={false} href={path + '?section=login'} className="text-sm font-semibold text-violet-800 underline">Next: Set up owner login</Link>
     </section>}
     {section === 'login' && <section className="grid items-start gap-4 md:grid-cols-2">
       <article className={card}>
         <h2 className="text-lg font-bold">Create owner login</h2>
-        <p className="text-sm text-slate-600">The owner can see this brand’s data, but cannot access other brands or change integrations.</p>
+        <p className="text-sm text-slate-600">The client can view this brand’s data and manage its courier credentials. Shopify and Meta stay managed by the agency.</p>
         <BrandAccountForm brand={workspace.id} />
       </article>
       <article className={card}>
@@ -108,7 +113,7 @@ export default async function BrandEditPage({ params, searchParams }: {
         <ul className="divide-y divide-violet-100">
           {accounts.map(account => <li key={account.id} className="space-y-2 py-3">
             <p className="break-all text-sm font-semibold">{account.login_email}</p>
-            <p className="text-xs text-slate-600">{account.access_role === 'viewer' ? 'Brand owner · View only' : 'Existing operator'} · {account.disabled_at ? 'Disabled' : 'Active'}</p>
+            <p className="text-xs text-slate-600">{account.access_role === 'viewer' ? 'Client · Courier access only' : 'Existing operator'} · {account.disabled_at ? 'Disabled' : 'Active'}</p>
             <details>
               <summary className="cursor-pointer text-sm font-semibold text-violet-800">Change password</summary>
               <div className="mt-3"><BrandAccountForm brand={workspace.id} account={account.id} /></div>

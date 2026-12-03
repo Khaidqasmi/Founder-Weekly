@@ -9,6 +9,7 @@ const ts = require('typescript')
 // No production credentials or network requests are used.
 function harness() {
   let user = 'alice'
+  let role = 'owner'
   const rows = new Map()
   const db = {
     auth: { getUser: async () => ({ data: { user: user ? { id: user } : null } }) },
@@ -44,19 +45,23 @@ function harness() {
       if (name === '@/lib/supabase/server') return { createServerSupabaseClient: async () => db }
       if (name === '@/lib/brand-portal/panel-account') return { resolvePanelAccount: async (client, identity) => {
         const { data } = await client.from('workspace_members').select('workspace_id').eq('user_id', identity.id).single()
-        return { supabase: client, workspaceId: data.workspace_id, readOnly: false }
+        return role === 'staff' ? null : { supabase: client, workspaceId: role === 'client' ? 'client-brand' : data.workspace_id, readOnly: role === 'client', canEditCouriers: role === 'client' }
+      } }
+      if (name === '@/lib/brand-portal/managed-server') return { ownedBrand: async brand => {
+        if (!user || role !== 'owner' || brand !== 'owned-brand') throw new Error('Not allowed')
+        return { db, workspace: { id: brand } }
       } }
       if (name === '@/lib/temporary-data') return { purgeProviderTemporaryData: () => { throw new Error('Unexpected data purge') } }
       if (name.startsWith('@/')) return load(`${name.slice(2)}.ts`)
       return require(name)
     }
-    vm.runInNewContext(`(function(require,module,exports,process,Buffer){${js}\n})`, {})(
+    vm.runInNewContext(`(function(require,module,exports,process,Buffer){${js}\n})`, { URL })(
       requireMock, module, module.exports,
       { env: { TOKEN_ENCRYPTION_KEY: 'isolated-test-key', NEXT_PUBLIC_APP_URL: 'https://panel.example' } }, Buffer,
     )
     return module.exports
   }
-  return { rows, load, setUser: value => { user = value } }
+  return { rows, load, setUser: value => { user = value }, setRole: value => { role = value } }
 }
 
 test('courier credentials belong to the signed-in workspace and survive logout', async () => {
@@ -72,26 +77,26 @@ test('courier credentials belong to the signed-in workspace and survive logout',
   assert.ok(!row.access_token_encrypted.includes('test-token'))
   const result = await route.GET()
   assert.equal(result.headers.get('cache-control'), 'private, no-store')
-  assert.deepEqual(await result.json(), { providers: ['postex'] })
+  assert.deepEqual(await result.json(), { providers: ['postex'], canEdit: true })
   const account = h.load('lib/integrations/couriers/account.ts')
   assert.equal((await account.courierCredentials(await account.courierAccount())).postex_api_token, 'test-token')
   h.setUser(null)
-  assert.equal((await route.GET()).status, 401)
-  assert.equal((await route.POST(request({ provider: 'postex' }))).status, 401)
+  assert.equal((await route.GET()).status, 403)
+  assert.equal((await route.POST(request({ provider: 'postex' }))).status, 403)
   h.setUser('bob')
-  assert.deepEqual(await (await route.GET()).json(), { providers: [] })
+  assert.deepEqual(await (await route.GET()).json(), { providers: [], canEdit: true })
   h.setUser('alice')
-  assert.deepEqual(await (await route.GET()).json(), { providers: ['postex'] })
+  assert.deepEqual(await (await route.GET()).json(), { providers: ['postex'], canEdit: true })
   assert.equal((await route.DELETE(request({ provider: 'postex' }))).status, 200)
   assert.equal(h.rows.get('alice-workspace:courier_postex').access_token_encrypted, '')
-  assert.deepEqual(await (await route.GET()).json(), { providers: [] })
+  assert.deepEqual(await (await route.GET()).json(), { providers: [], canEdit: true })
 })
 
 test('rejects unknown couriers and incomplete credentials without saving', async () => {
   const h = harness()
   const route = h.load('app/api/couriers/connections/route.ts')
   for (const body of [{ provider: '__proto__' }, { provider: 'leopards', credentials: { leopards_api_key: 'key' } }]) {
-    const response = await route.POST(new Request('http://localhost', { method: 'POST', body: JSON.stringify(body) }))
+    const response = await route.POST(new Request('http://localhost', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }))
     assert.equal(response.status, 400)
   }
   assert.equal(h.rows.size, 0)
@@ -109,4 +114,32 @@ test('OAuth callbacks reject a connection started under a different panel accoun
     assert.match(response.headers.get('location'), /Your\+session\+changed/)
     assert.equal(h.rows.size, 0)
   }
+})
+
+test('brand courier controls let admins edit owned brands and clients edit only their assigned courier', async () => {
+  const h = harness()
+  const route = h.load('app/api/couriers/connections/route.ts')
+  const request = (brand, token, provider = 'postex') => new Request('http://localhost/api/couriers/connections' + (brand ? '?brand=' + brand : ''), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider, workspace_id: 'unrelated-brand', credentials: { postex_api_token: token } }),
+  })
+  assert.equal((await route.POST(request('owned-brand', 'first-token'))).status, 200)
+  assert.ok(h.rows.has('owned-brand:courier_postex'))
+  assert.equal((await route.POST(request('other-brand', 'wrong-token'))).status, 403)
+  const status = await route.GET(new Request('http://localhost/api/couriers/connections?brand=owned-brand'))
+  assert.deepEqual(await status.json(), { providers: ['postex'], canEdit: true })
+
+  h.setRole('client')
+  assert.equal((await route.POST(request('owned-brand', 'bad-token'))).status, 403)
+  assert.equal((await route.POST(request(null, 'client-token'))).status, 200)
+  assert.equal((await route.POST(request(null, 'client-new-token'))).status, 200)
+  assert.ok(h.rows.has('client-brand:courier_postex'))
+  assert.equal(h.load('lib/crypto.ts').decryptToken(h.rows.get('client-brand:courier_postex').access_token_encrypted), '{"postex_api_token":"client-new-token"}')
+  assert.equal((await route.DELETE(request(null, 'unused'))).status, 403)
+  assert.equal((await route.POST(request(null, 'no-key', 'dhl'))).status, 400)
+  assert.ok(!h.rows.has('unrelated-brand:courier_postex'))
+
+  h.setRole('staff')
+  assert.equal((await route.POST(request(null, 'bad-token'))).status, 403)
+  assert.equal((await route.POST(request('owned-brand', 'bad-token'))).status, 403)
 })

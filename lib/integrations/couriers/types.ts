@@ -117,3 +117,6 @@ export const COURIER_PROVIDERS: CourierProvider[] = [
     docsUrl: 'https://developer.dhl.com',
   },
 ]
+
+// Only providers with a shipment adapter are offered for new connections.
+export const SHIPPING_DATA_COURIERS = new Set(['trax', 'leopards', 'callcourier', 'postex'])

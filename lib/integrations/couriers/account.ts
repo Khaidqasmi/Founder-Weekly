@@ -7,7 +7,7 @@ export async function courierAccount() {
   const supabase = await createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
-  return resolvePanelAccount(supabase, user)
+  return resolvePanelAccount(supabase, user, 'courier')
 }
 
 export async function courierCredentials(account: NonNullable<Awaited<ReturnType<typeof courierAccount>>>) {
