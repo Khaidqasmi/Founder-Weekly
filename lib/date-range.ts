@@ -48,3 +48,21 @@ export function isDateInRange(date: Date | null, from: string, to: string) {
   const key = localDateKey(date)
   return key >= from && key <= to
 }
+
+// The panel's reporting day is Pakistan time, regardless of server or browser timezone.
+export const REPORT_TIME_ZONE = 'Asia/Karachi'
+const reportDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: REPORT_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+})
+
+export function reportDateKey(now = new Date()) {
+  const parts = reportDateFormatter.formatToParts(now)
+  const part = (key: Intl.DateTimeFormatPartTypes) => parts.find(value => value.type === key)?.value
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
+export function reportDaysAgo(days: number, now = new Date()) {
+  const date = new Date(reportDateKey(now) + 'T12:00:00Z')
+  date.setUTCDate(date.getUTCDate() - Math.max(0, days))
+  return date.toISOString().slice(0, 10)
+}

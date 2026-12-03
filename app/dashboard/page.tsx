@@ -24,7 +24,7 @@ import {
 import { DELIVERY_STATUSES } from '@/lib/integrations/couriers/types'
 import type { Shipment } from '@/lib/integrations/couriers/types'
 import { parseCourierDate } from '@/lib/integrations/couriers/format'
-import { daysAgoDateKey, isDateInRange, validateDateRange } from '@/lib/date-range'
+import { reportDateKey, reportDaysAgo, validateDateRange } from '@/lib/date-range'
 
 // Charts are code-split so recharts stays out of the initial bundle — the
 // KPIs and layout paint immediately while the chart chunk loads in parallel.
@@ -95,7 +95,10 @@ function shipmentActivityDate(shipment: Shipment): Date | null {
 }
 
 function inDashboardDateRange(date: Date | null, from: string, to: string) {
-  return isDateInRange(date, from, to)
+  if (!from || !to) return true
+  if (!date || Number.isNaN(date.getTime())) return false
+  const key = reportDateKey(date)
+  return key >= from && key <= to
 }
 
 function hasCourierCredentials() {
@@ -133,16 +136,24 @@ type RangeResult = { data: any | null; status: number; error?: string }
 type Inflight = Map<string, Promise<RangeResult>>
 
 function initialDateRange(defaultDays = 0) {
-  const today = daysAgoDateKey(0)
+  const today = reportDaysAgo(0)
   try {
     const raw = sessionStorage.getItem(DATE_RANGE_KEY)
     const saved = raw ? JSON.parse(raw) : null
     if (saved && typeof saved.from === 'string' && typeof saved.to === 'string' &&
         ((!saved.from && !saved.to) || !validateDateRange(saved.from, saved.to))) {
-      return { from: saved.from, to: saved.to }
+      if (saved.today === true) return { from: today, to: today, today: true }
+      return { from: saved.from, to: saved.to, today: saved.today === undefined && saved.from === today && saved.to === today }
     }
   } catch {}
-  return { from: daysAgoDateKey(defaultDays), to: today }
+  return { from: reportDaysAgo(defaultDays), to: today, today: defaultDays === 0 }
+}
+
+function dashboardRangeLabel(range: { from: string; to: string }) {
+  if (!range.from && !range.to) return 'All time'
+  return DATE_PRESETS.find(p => !p.all &&
+    range.from === reportDaysAgo(p.fromDays || 0) &&
+    range.to === reportDaysAgo(p.toDays || 0))?.label || (range.from === range.to ? range.from : `${range.from} to ${range.to}`)
 }
 
 function rangeKey(from?: string, to?: string) {
@@ -167,7 +178,7 @@ function fetchRange(rangeCache: RangeCache, inflight: Inflight, from?: string, t
     if (to) params.set('to', to)
     const url = params.size ? '/api/dashboard?' + params : '/api/dashboard'
     try {
-      const res = await fetch(url, { cache: 'no-store' })
+      const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(18000) })
       const apiData = await res.json().catch(() => ({}))
       if (res.ok && apiData.metrics) {
         rememberRange(rangeCache, key, apiData)
@@ -175,7 +186,7 @@ function fetchRange(rangeCache: RangeCache, inflight: Inflight, from?: string, t
       }
       return { data: null, status: res.status, error: apiData.error || 'Dashboard data could not be loaded.' }
     } catch (error) {
-      return { data: null, status: 0, error: error instanceof Error ? error.message : 'Network error' }
+      return { data: null, status: 0, error: error instanceof Error && error.name === 'TimeoutError' ? 'Dashboard took too long to load. Try refreshing.' : 'Could not reach the dashboard. Try refreshing.' }
     }
   })
 }
@@ -188,9 +199,9 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
-  const [dateFrom, setDateFrom] = useState(daysAgoDateKey(0))
-  const [dateTo, setDateTo] = useState(daysAgoDateKey(0))
-  const [activeRange, setActiveRange] = useState({ from: daysAgoDateKey(0), to: daysAgoDateKey(0) })
+  const [dateFrom, setDateFrom] = useState(reportDaysAgo(0))
+  const [dateTo, setDateTo] = useState(reportDaysAgo(0))
+  const [activeRange, setActiveRange] = useState({ from: reportDaysAgo(0), to: reportDaysAgo(0) })
   const [stockPage, setStockPage] = useState(0)
   const [loadError, setLoadError] = useState('')
   const [syncing, setSyncing] = useState<string | null>(null)
@@ -202,7 +213,8 @@ export default function DashboardPage() {
   // Keep private data in this mounted dashboard, not in a shared module cache.
   const rangeCache = useRef<RangeCache>(new Map())
   const inflight = useRef<Inflight>(new Map())
-  const chosenRange = useRef(activeRange)
+  const chosenRange = useRef({ ...activeRange, today: true })
+  const [shownRange, setShownRange] = useState(activeRange)
 
   async function fetchDashboard(from?: string, to?: string) {
     const seq = ++fetchSeq.current
@@ -210,6 +222,7 @@ export default function DashboardPage() {
     if (seq !== fetchSeq.current) return null
     if (result.data) {
       setData({ ...result.data, isDemo: false })
+      setShownRange({ from: from || '', to: to || '' })
       setIsLoggedIn(true)
       setLoadError('')
       setLoading(false)
@@ -226,20 +239,21 @@ export default function DashboardPage() {
     return result
   }
 
-  async function switchRange(from: string, to: string) {
+  async function switchRange(from: string, to: string, today = false) {
     const invalid = (from || to) && validateDateRange(from, to)
     if (invalid) { toast.error(invalid); return }
     setDateFrom(from)
     setDateTo(to)
     setActiveRange({ from, to })
-    chosenRange.current = { from, to }
+    chosenRange.current = { from, to, today }
     setLoadError('')
-    try { sessionStorage.setItem(DATE_RANGE_KEY, JSON.stringify({ from, to })) } catch {}
+    try { sessionStorage.setItem(DATE_RANGE_KEY, JSON.stringify({ from, to, today })) } catch {}
 
     const cached = rangeCache.current.get(rangeKey(from, to))
-    if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+    if (!today && cached && Date.now() - cached.ts < CACHE_TTL_MS) {
       fetchSeq.current++
       setData({ ...cached.data, isDemo: false })
+      setShownRange({ from, to })
       setRefreshing(false)
       return
     }
@@ -266,15 +280,21 @@ export default function DashboardPage() {
         toast.success(`${provider} synced: ${newCount} new, ${result.result?.updated || 0} updated`)
         notify({ kind: 'success', title: 'Sync completed', message: `${provider}: ${newCount} new, ${result.result?.updated || 0} updated` })
         if (newCount > 0) notify({ kind: 'info', title: `${newCount} new order${newCount !== 1 ? 's' : ''}`, message: `Synced from ${provider}` })
-        rangeCache.current.clear()
+        // A request started before sync must not repopulate the fresh cache.
+        rangeCache.current = new Map()
+        inflight.current = new Map()
         const current = chosenRange.current
         if (result.dashboard && rangeKey(current.from, current.to) === key) {
           fetchSeq.current++
           rememberRange(rangeCache.current, key, result.dashboard)
           setData({ ...result.dashboard, isDemo: false })
+          setShownRange({ from: current.from, to: current.to })
           setLoadError('')
           setRefreshing(false)
-        } else if (!result.dashboard) {
+        } else if (result.dashboard) {
+          setRefreshing(true)
+          if (await fetchDashboard(current.from || undefined, current.to || undefined)) setRefreshing(false)
+        } else {
           toast.info('Sync completed. Use Refresh data to update this view.')
         }
       } else {
@@ -292,7 +312,9 @@ export default function DashboardPage() {
 
   async function refreshData() {
     if (refreshing) return
-    const { from, to } = chosenRange.current
+    const { from, to, today } = chosenRange.current
+    const currentDay = reportDateKey()
+    if (today && to !== currentDay) return switchRange(currentDay, currentDay, true)
     setRefreshing(true)
     if (await fetchDashboard(from || undefined, to || undefined)) setRefreshing(false)
   }
@@ -316,14 +338,26 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (accessLoading) return
-    const { from, to } = initialDateRange(readOnly ? 29 : 0)
+    const { from, to, today } = initialDateRange(readOnly ? 29 : 0)
     setDateFrom(from)
     setDateTo(to)
     setActiveRange({ from, to })
-    chosenRange.current = { from, to }
+    chosenRange.current = { from, to, today }
     // Fetch only the selected range. The other date presets load on demand.
     fetchDashboard(from || undefined, to || undefined)
-    return () => { fetchSeq.current++ }
+    function advanceToday() {
+      const range = chosenRange.current
+      const day = reportDateKey()
+      if (range.today && range.to !== day && document.visibilityState === 'visible') void switchRange(day, day, true)
+    }
+    // Check the date, not the network. Fetch only once when Today rolls over.
+    const clock = window.setInterval(advanceToday, 30_000)
+    document.addEventListener('visibilitychange', advanceToday)
+    return () => {
+      fetchSeq.current++
+      window.clearInterval(clock)
+      document.removeEventListener('visibilitychange', advanceToday)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessLoading, readOnly])
 
@@ -340,7 +374,7 @@ export default function DashboardPage() {
   const courierStatusBreakdown = useMemo(() => {
     const breakdown: Record<string, number> = {}
     courierShipments
-      .filter((shipment) => inDashboardDateRange(shipmentActivityDate(shipment), activeRange.from, activeRange.to))
+      .filter((shipment) => inDashboardDateRange(shipmentActivityDate(shipment), shownRange.from, shownRange.to))
       .forEach((shipment) => {
         const key = shipment.deliveryStatus || 'unknown'
         const label = DELIVERY_STATUSES[key]?.label || key
@@ -350,7 +384,7 @@ export default function DashboardPage() {
     return Object.entries(breakdown)
       .map(([label, value]) => ({ label, value }))
       .sort((a, b) => b.value - a.value)
-  }, [courierShipments, activeRange])
+  }, [courierShipments, shownRange])
   const statusBreakdownData = courierStatusBreakdown.length > 0
     ? courierStatusBreakdown
     : data?.charts?.orderStatusBreakdown || []
@@ -396,10 +430,10 @@ export default function DashboardPage() {
   const stockStart = shownStockPage * STOCK_PAGE_SIZE
   const m = data.metrics
   const isDemo = data.isDemo
-  const rangeCaption = !activeRange.from && !activeRange.to ? 'All time'
-    : DATE_PRESETS.find(item => !item.all &&
-      activeRange.from === daysAgoDateKey(item.fromDays || 0) &&
-      activeRange.to === daysAgoDateKey(item.toDays || 0))?.label || 'Custom range'
+  const rangeCaption = dashboardRangeLabel(activeRange)
+  const shownCaption = dashboardRangeLabel(shownRange)
+  const staleRange = rangeKey(shownRange.from, shownRange.to) !== rangeKey(activeRange.from, activeRange.to)
+  const syncConnections = (data?.dataMeta?.connections || []).filter((c: any) => c.provider === 'shopify' || c.provider === 'meta')
   const trialDays = data.trial ? getTrialDaysRemaining(data.trial.trial_end) : 0
   const trialExpired = data.trial?.status === 'active' && trialDays === 0
 
@@ -407,7 +441,11 @@ export default function DashboardPage() {
     <div className="min-h-screen bg-[#f5f3fb] text-[#312b63]">
       <div className="mx-auto max-w-7xl px-4 py-8">
 
-        {loadError && <p role="status" className="panel-plain-notice mb-4 text-sm">Could not refresh. Showing the previous results.</p>}
+        {loadError && <p role="status" className="panel-plain-notice mb-4 text-sm">Could not refresh {rangeCaption}. Showing the last loaded results for {shownCaption}.</p>}
+        {!loadError && refreshing && staleRange && <p role="status" className="panel-plain-notice mb-4 text-sm">Loading {rangeCaption}. Still showing {shownCaption}.</p>}
+        {!isDemo && !refreshing && !staleRange && rangeCaption === 'Today' && syncConnections.length > 0 &&
+          syncConnections.some((c: any) => !c.last_sync_at || reportDateKey(new Date(c.last_sync_at)) !== reportDateKey()) &&
+          <p className="mb-4 text-sm text-muted-foreground">Some integrations haven’t synced today (PKT). Use Sync under Date range to pull new data.</p>}
         {/* Demo Banner */}
         {isDemo && (
           <DashboardCard tone="pink" className="mb-6 flex flex-col items-start justify-between gap-3 p-5 sm:flex-row sm:items-center">
@@ -458,13 +496,13 @@ export default function DashboardPage() {
             <div className="mb-3 flex min-w-0 flex-wrap items-center gap-2">
               <div className="flex w-full flex-wrap items-center gap-1 rounded-2xl bg-[#f4f0fd] p-1 sm:w-auto sm:rounded-full">
                 {DATE_PRESETS.map((p) => {
-                  const from = p.all ? '' : daysAgoDateKey(p.fromDays || 0)
-                  const to = p.all ? '' : daysAgoDateKey(p.toDays || 0)
+                  const from = p.all ? '' : reportDaysAgo(p.fromDays || 0)
+                  const to = p.all ? '' : reportDaysAgo(p.toDays || 0)
                   const active = activeRange.from === from && activeRange.to === to
                   return (
                     <button
                       key={p.label}
-                      onClick={() => switchRange(from, to)}
+                      onClick={() => switchRange(from, to, p.label === "Today")}
                       aria-pressed={active}
                       className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                         active
@@ -501,10 +539,10 @@ export default function DashboardPage() {
                 </button>
               </div>
             </div>
-            {data?.dataMeta?.connections?.length > 0 && (
+            {syncConnections.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 border-t border-[#f0ecfb] pt-3">
                 <span className="text-xs text-[#8d87b8]">Sync:</span>
-                {data.dataMeta.connections.map((c: any) => (
+                {syncConnections.map((c: any) => (
                   <button
                     key={c.provider}
                     disabled={syncing === c.provider}
@@ -536,7 +574,7 @@ export default function DashboardPage() {
         {/* KPIs */}
         <div className={`transition-opacity duration-200 ${refreshing ? 'opacity-50' : 'opacity-100'}`}>
           <div className="ecom-overview-grid">
-            <RevenueHero amount={formatCurrency(m.revenue)} range={isDemo ? 'Demo data' : rangeCaption} data={data.charts.revenueByDay || []} />
+            <RevenueHero amount={formatCurrency(m.revenue)} range={isDemo ? 'Demo data' : shownCaption} data={data.charts.revenueByDay || []} />
             <div className="panel-kpi-values ecom-primary-metrics grid grid-cols-2 gap-2.5 sm:gap-3">
               <KPIWidget title="Orders" value={formatNumber(m.orders)} icon={ShoppingCart} spark={ordersSpark} sparkVariant="bars" />
               <KPIWidget title="Ad Spend" value={formatCurrency(m.adSpend)} icon={Megaphone} />

@@ -39,13 +39,13 @@ export async function loadDashboardData(
   const ordersPage = (pageFrom: number, pageTo: number) => {
     let query = supabase.from('orders').select(ORDER_COLS).eq('workspace_id', wsId)
     if (hasRange) query = query.gte('order_date', from).lte('order_date', to)
-    return query.order('order_date', { ascending: false }).range(pageFrom, pageTo)
+    return query.order('order_date', { ascending: false }).order('id').range(pageFrom, pageTo)
   }
 
   const adsPage = (pageFrom: number, pageTo: number) => {
     let query = supabase.from('ads').select(AD_COLS).eq('workspace_id', wsId)
     if (hasRange) query = query.gte('date', from).lte('date', to)
-    return query.order('date', { ascending: false }).range(pageFrom, pageTo)
+    return query.order('date', { ascending: false }).order('id').range(pageFrom, pageTo)
   }
 
   const [orders, ads, leadsRes, inventory, actionsRes, trialRes, syncRes] = await Promise.all([
