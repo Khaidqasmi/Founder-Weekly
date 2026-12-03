@@ -48,21 +48,21 @@ export async function loadDashboardData(
     return query.order('date', { ascending: false }).range(pageFrom, pageTo)
   }
 
-  const [orders, ads, leadsRes, inventoryRes, actionsRes, trialRes, syncRes] = await Promise.all([
+  const [orders, ads, leadsRes, inventory, actionsRes, trialRes, syncRes] = await Promise.all([
       fetchAllPages(ordersPage),
       fetchAllPages(adsPage),
       supabase.from('leads').select('follow_up_status').eq('workspace_id', wsId),
-      supabase.from('inventory').select('product_name, sku, current_stock, reorder_level').eq('workspace_id', wsId),
+      fetchAllPages((from, to) => supabase.from('inventory').select('product_name, sku, current_stock, reorder_level')
+        .eq('workspace_id', wsId).order('id').range(from, to)),
       supabase.from('action_items').select('*').eq('workspace_id', wsId).neq('status', 'Done').order('created_at', { ascending: false }).limit(5),
       supabase.from('trial_subscriptions').select('*').eq('workspace_id', wsId).maybeSingle(),
       supabase.from('integration_connections').select('provider, status, last_sync_at').eq('workspace_id', wsId),
   ])
 
-  const firstError = [leadsRes, inventoryRes, actionsRes, trialRes, syncRes].find((result) => result.error)?.error
+  const firstError = [leadsRes, actionsRes, trialRes, syncRes].find((result) => result.error)?.error
   if (firstError) throw firstError
 
   const leads = leadsRes.data || []
-  const inventory = inventoryRes.data || []
   const actions = actionsRes.data || []
   const trial = trialRes.data
   const connections = syncRes.data || []

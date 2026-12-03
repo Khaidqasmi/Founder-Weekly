@@ -63,3 +63,23 @@ test('client navigation permits reports and courier reads while denying configur
   assert.equal(clientRequestAllowed('/api/couriers/connections', 'POST'), false)
   assert.equal(clientRequestAllowed('/api/couriers/connections', 'DELETE'), false)
 })
+
+test('dashboard includes low-stock variants beyond the first 1,000 records', async () => {
+  const inventory = Array.from({ length: 1001 }, (_, index) => ({ product_name: 'Product ' + index, current_stock: 20, reorder_level: 10 }))
+  inventory.push({ product_name: 'Last-page low stock', current_stock: 3, reorder_level: 10 })
+  const db = { from(table) {
+    let start = 0, end = 999
+    return {
+      select() { return this }, eq(key, value) { assert.deepEqual([key, value], ['workspace_id', 'assigned-brand']); return this },
+      neq() { return this }, order() { return this }, limit() { return this },
+      range(from, to) { start = from; end = to; return this },
+      async maybeSingle() { return { data: null } },
+      then(done) { return Promise.resolve({ data: table === 'inventory' ? inventory.slice(start, end + 1) : [], error: null }).then(done) },
+    }
+  } }
+  const calculations = load('lib/calculations/index.ts', {})
+  const { loadDashboardData } = load('lib/dashboard-data.ts', { '@/lib/calculations': calculations })
+  const data = await loadDashboardData(db, 'assigned-brand', '', '')
+  assert.equal(data.metrics.lowStockCount, 1)
+  assert.equal(data.lowStockProducts[0].product_name, 'Last-page low stock')
+})
