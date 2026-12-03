@@ -92,7 +92,7 @@ export async function signUp(formData: FormData) {
 export async function signIn(formData: FormData) {
   const supabase = await createServerSupabaseClient()
 
-  const email = formData.get('email') as string
+  const email = String(formData.get('email') || '').trim()
   const password = formData.get('password') as string
 
   if (!email || !password) {
