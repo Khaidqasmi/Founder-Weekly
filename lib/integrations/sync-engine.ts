@@ -1,6 +1,6 @@
 import { SupabaseClient } from '@supabase/supabase-js'
 import { isCODPaymentMethod } from '@/lib/calculations'
-import { daysAgoDateKey } from '@/lib/date-range'
+import { reportDateKey, reportDaysAgo } from '@/lib/date-range'
 import { getShopifyAccessScopes, shopifyAdminGraphQL } from '@/lib/integrations/shopify/graphql'
 
 interface SyncContext {
@@ -36,7 +36,7 @@ export async function syncShopifyData(ctx: SyncContext) {
       const lineItems = o.lineItems?.nodes || []
       return {
         workspace_id: workspaceId,
-        order_date: o.createdAt?.split('T')[0] || new Date().toISOString().split('T')[0],
+        order_date: reportDateKey(new Date(o.createdAt)),
         order_id: `SHOP-${o.legacyResourceId || o.id}`,
         shopify_customer_id: String(o.customer?.legacyResourceId || ''),
         customer_name: `${o.customer?.firstName || ''} ${o.customer?.lastName || ''}`.trim(),
@@ -127,8 +127,8 @@ export async function syncMetaAdsData(ctx: SyncContext) {
 
   try {
     // Fetch last 90 days of campaign insights
-    const sinceStr = daysAgoDateKey(89)
-    const untilStr = daysAgoDateKey(0)
+    const sinceStr = reportDaysAgo(89)
+    const untilStr = reportDaysAgo(0)
     const timeRange = encodeURIComponent(JSON.stringify({ since: sinceStr, until: untilStr }))
 
     const url = `https://graph.facebook.com/v25.0/${cleanAdAccountId}/insights?` +

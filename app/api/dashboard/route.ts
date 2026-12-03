@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase/server'
-import { validateDateRange } from '@/lib/date-range'
+import { reportDateKey, validateDateRange } from '@/lib/date-range'
 import { loadDashboardData } from '@/lib/dashboard-data'
 import { resolvePanelAccount } from '@/lib/brand-portal/panel-account'
 
@@ -26,9 +26,19 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const data = await loadDashboardData(account.supabase, wsId, from, to)
+    const today = reportDateKey()
+    const currentDay = from === today && to === today
+    const [data, syncing] = await Promise.all([
+      loadDashboardData(account.supabase, wsId, from, to),
+      currentDay ? Promise.resolve(account.supabase.from('sync_runs').select('provider')
+        .eq('workspace_id', wsId).eq('status', 'running')
+        .gte('started_at', new Date(Date.now() - 6 * 60_000).toISOString())
+        .order('started_at', { ascending: false }).limit(12)).catch(() => null) : null,
+    ])
+    const syncingProviders = [...new Set((syncing?.data || []).map((row: { provider: string }) => row.provider)
+      .filter((provider: string) => provider === 'shopify' || provider === 'meta'))]
     if (account.readOnly) { data.trial = null; data.actions = [] }
-    return NextResponse.json(data, {
+    return NextResponse.json({ ...data, syncingProviders }, {
       headers: {
         'Cache-Control': 'private, no-store',
         'Server-Timing': `auth;dur=${authMs.toFixed(0)}, dashboard;dur=${(performance.now() - start - authMs).toFixed(0)}`,

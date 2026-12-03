@@ -132,7 +132,7 @@ const CACHE_TTL_MS = 60_000
 const DATE_RANGE_KEY = 'ecom-panel-dashboard-range'
 const STOCK_PAGE_SIZE = 12
 type RangeCache = Map<string, { data: any; ts: number }>
-type RangeResult = { data: any | null; status: number; error?: string }
+type RangeResult = { data: any | null; status: number; error?: string; syncNote?: string }
 type Inflight = Map<string, Promise<RangeResult>>
 
 function initialDateRange(defaultDays = 0) {
@@ -181,6 +181,12 @@ function fetchRange(rangeCache: RangeCache, inflight: Inflight, from?: string, t
       const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(18000) })
       const apiData = await res.json().catch(() => ({}))
       if (res.ok && apiData.metrics) {
+        if (apiData.syncingProviders?.length) {
+          const previous = rangeCache.get(key)
+          return { data: previous?.data ?? apiData, status: res.status, syncNote: previous
+            ? 'Sync in progress. Showing the last loaded figures for Today.'
+            : 'Sync in progress. Today’s figures may be incomplete until it finishes.' }
+        }
         rememberRange(rangeCache, key, apiData)
         return { data: apiData, status: res.status }
       }
@@ -204,6 +210,7 @@ export default function DashboardPage() {
   const [activeRange, setActiveRange] = useState({ from: reportDaysAgo(0), to: reportDaysAgo(0) })
   const [stockPage, setStockPage] = useState(0)
   const [loadError, setLoadError] = useState('')
+  const [syncNote, setSyncNote] = useState('')
   const [syncing, setSyncing] = useState<string | null>(null)
   const [courierShipments, setCourierShipments] = useState<Shipment[]>([])
   const [courierBusy, setCourierBusy] = useState(false)
@@ -220,6 +227,7 @@ export default function DashboardPage() {
     const seq = ++fetchSeq.current
     const result = await fetchRange(rangeCache.current, inflight.current, from, to)
     if (seq !== fetchSeq.current) return null
+    setSyncNote(result.syncNote || '')
     if (result.data) {
       setData({ ...result.data, isDemo: false })
       setShownRange({ from: from || '', to: to || '' })
@@ -247,6 +255,7 @@ export default function DashboardPage() {
     setActiveRange({ from, to })
     chosenRange.current = { from, to, today }
     setLoadError('')
+    setSyncNote('')
     try { sessionStorage.setItem(DATE_RANGE_KEY, JSON.stringify({ from, to, today })) } catch {}
 
     const cached = rangeCache.current.get(rangeKey(from, to))
@@ -290,6 +299,7 @@ export default function DashboardPage() {
           setData({ ...result.dashboard, isDemo: false })
           setShownRange({ from: current.from, to: current.to })
           setLoadError('')
+          setSyncNote('')
           setRefreshing(false)
         } else if (result.dashboard) {
           setRefreshing(true)
@@ -443,7 +453,8 @@ export default function DashboardPage() {
 
         {loadError && <p role="status" className="panel-plain-notice mb-4 text-sm">Could not refresh {rangeCaption}. Showing the last loaded results for {shownCaption}.</p>}
         {!loadError && refreshing && staleRange && <p role="status" className="panel-plain-notice mb-4 text-sm">Loading {rangeCaption}. Still showing {shownCaption}.</p>}
-        {!isDemo && !refreshing && !staleRange && rangeCaption === 'Today' && syncConnections.length > 0 &&
+        {syncNote && !loadError && <p role="status" className="panel-plain-notice mb-4 text-sm">{syncNote}</p>}
+        {!syncNote && !isDemo && !refreshing && !staleRange && rangeCaption === 'Today' && syncConnections.length > 0 &&
           syncConnections.some((c: any) => !c.last_sync_at || reportDateKey(new Date(c.last_sync_at)) !== reportDateKey()) &&
           <p className="mb-4 text-sm text-muted-foreground">Some integrations haven’t synced today (PKT). Use Sync under Date range to pull new data.</p>}
         {/* Demo Banner */}

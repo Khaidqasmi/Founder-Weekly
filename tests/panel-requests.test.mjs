@@ -60,7 +60,7 @@ test('dashboard authorizes once, resolves membership first, and returns one priv
       const { data } = await client.from('workspace_members').select('workspace_id').eq('user_id', user.id).single()
       return { supabase: client, workspaceId: data.workspace_id, readOnly: false }
     } },
-    '@/lib/date-range': { validateDateRange: () => null },
+    '@/lib/date-range': { validateDateRange: () => null, reportDateKey: () => '2026-12-03' },
     '@/lib/dashboard-data': { loadDashboardData: async (client, id, from, to) => {
       assert.equal(client, backend)
       assert.deepEqual([id, from, to], ['workspace-1', '2026-12-01', '2026-12-03'])
@@ -72,4 +72,32 @@ test('dashboard authorizes once, resolves membership first, and returns one priv
   assert.deepEqual(calls, ['verify', 'membership', 'data'])
   assert.deepEqual(data.body.metrics, { orders: 20, revenue: 89350 })
   assert.equal(data.init.headers['Cache-Control'], 'private, no-store')
+})
+
+test('Today reads active sync status only for the verified workspace', async () => {
+  const filters = []
+  const backend = {
+    auth: { getUser: async () => ({ data: { user: { id: 'viewer' } } }) },
+    from(table) {
+      assert.equal(table, 'sync_runs')
+      return {
+        select(field) { assert.equal(field, 'provider'); return this },
+        eq(name, value) { filters.push([name, value]); return this },
+        gte(name) { assert.equal(name, 'started_at'); return this },
+        order() { return this },
+        async limit() { return { data: [{ provider: 'shopify' }, { provider: 'shopify' }, { provider: 'manual' }] } },
+      }
+    },
+  }
+  const { GET } = load('app/api/dashboard/route.ts', {
+    'next/server': { NextResponse: { json: (body, init) => ({ body, init }) } },
+    '@/lib/supabase/server': { createServerSupabaseClient: async () => backend },
+    '@/lib/brand-portal/panel-account': { resolvePanelAccount: async () => ({ supabase: backend, workspaceId: 'scoped-brand', readOnly: true }) },
+    '@/lib/date-range': { validateDateRange: () => null, reportDateKey: () => '2026-12-04' },
+    '@/lib/dashboard-data': { loadDashboardData: async () => ({ metrics: { orders: 0 }, actions: ['private'] }) },
+  })
+  const data = await GET({ url: 'https://example.test/api/dashboard?from=2026-12-04&to=2026-12-04&workspace_id=unrelated' })
+  assert.deepEqual(filters, [['workspace_id', 'scoped-brand'],['status', 'running']])
+  assert.deepEqual(data.body.syncingProviders, ['shopify'])
+  assert.deepEqual(data.body.actions, [])
 })
