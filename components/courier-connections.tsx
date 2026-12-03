@@ -4,6 +4,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { getCourierConnectionStatus, saveCourierConnection, type CourierConnectionStatus } from '@/lib/integrations/couriers/client'
 import { COURIER_PROVIDERS, canConnectCourier, TRACKING_ONLY_COURIERS } from '@/lib/integrations/couriers/types'
 
+import { OshiWebhookSetup } from '@/components/oshi-feed'
+
 const action = 'panel-tap-target inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-3 py-2 text-sm font-semibold text-foreground hover:bg-accent disabled:opacity-50'
 
 export function CourierConnections({ brand, status, onSaved }: {
@@ -52,7 +54,8 @@ export function CourierConnections({ brand, status, onSaved }: {
               {connected ? 'Edit credentials' : 'Connect'}
             </button>}
           </div>
-          {TRACKING_ONLY_COURIERS.has(provider.id) && <p className="text-xs text-muted-foreground">Track existing parcels by number. Oshi does not automatically import shipments here.</p>}
+          {TRACKING_ONLY_COURIERS.has(provider.id) && <p className="text-xs text-muted-foreground">Track existing parcels by number. Webhook setup is separate and does not import past parcels.</p>}
+          {provider.id === 'oshi' && connected && brand && status.canEdit && editing !== provider.id && <OshiWebhookSetup brand={brand} />}
           {status.canEdit && editing === provider.id && <form className="space-y-3" onSubmit={event => save(event, provider.id, provider.fields.map(f => f.key))}>
             {provider.fields.map(field => <label key={field.key} className="block space-y-1 text-sm font-medium text-foreground">
               <span>{field.label}</span>

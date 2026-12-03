@@ -2,6 +2,7 @@
 
 import { usePanelAccess } from '@/components/panel-access'
 import { CourierConnections } from '@/components/courier-connections'
+import { OshiFeed } from '@/components/oshi-feed'
 import { OshiTracking } from '@/components/oshi-tracking'
 
 import { useEffect, useState } from 'react'
@@ -552,7 +553,7 @@ export default function CouriersPage() {
           </Card>
         )}
 
-        {connectionStatus?.providers.includes('oshi') && <OshiTracking />}
+        {connectionStatus?.providers.includes('oshi') && <><OshiFeed /><OshiTracking /></>}
 
         {/* KPI Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 mb-6">
