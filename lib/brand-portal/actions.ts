@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createServerSupabaseClient, createServiceRoleClient } from '@/lib/supabase/server'
 import { portalActor } from './server'
+import { addBrandPath, requireBrandCreator } from './brand-creation'
 import { isManagedBrandIdentity } from './managed-rules'
 import { normalizeEmail, panelOrigin, parseAccessEmails, uuid, validEmail } from './rules'
 
@@ -36,26 +37,35 @@ export async function createAgency(form: FormData) {
   notice('Agency created.', 'ok')
 }
 
-export async function createBrand(form: FormData) {
-  const { db, actor, agency } = await owner()
-  const name = String(form.get('name') || '').trim()
-  if (name.length < 2 || name.length > 90) notice('Enter a brand name between 2 and 90 characters.')
-  const { error } = await db.rpc('portal_create_brand', { p_agency: agency.id, p_owner: actor.id, p_name: name, p_email: actor.email })
-  if (error) notice('Brand could not be created.')
+function brandError(message: string): never {
+  redirect(addBrandPath + '?' + new URLSearchParams({ error: message }).toString())
+}
+
+function finishBrandSetup(id: string): never {
   revalidatePath('/agency')
-  notice('Brand created. You can now assign access.', 'ok')
+  revalidatePath('/brands')
+  revalidatePath(addBrandPath)
+  redirect('/agency/brands/' + id)
+}
+
+export async function createBrand(form: FormData) {
+  const { db, actor, agency } = await requireBrandCreator()
+  const name = String(form.get('name') || '').trim()
+  if (name.length < 2 || name.length > 90) brandError('Enter a brand name between 2 and 90 characters.')
+  const { data: id, error } = await db.rpc('portal_create_brand', { p_agency: agency.id, p_owner: actor.id, p_name: name, p_email: actor.email })
+  if (error || typeof id !== 'string' || !uuid.test(id)) brandError('Brand could not be created.')
+  finishBrandSetup(id)
 }
 
 export async function linkOwnedBrand(form: FormData) {
-  const { db, actor, agency } = await owner()
+  const { db, actor, agency } = await requireBrandCreator()
   const id = String(form.get('workspace') || '')
-  if (!uuid.test(id)) notice('Choose an existing brand.')
+  if (!uuid.test(id)) brandError('Choose an existing workspace.')
   const { data: ws, error: checkError } = await db.from('workspaces').select('id').eq('id', id).eq('owner_id', actor.id).maybeSingle()
-  if (checkError || !ws) notice('Only a workspace you own can be linked.')
+  if (checkError || !ws) brandError('Only a workspace you own can be linked.')
   const { error } = await db.from('portal_brands').insert({ agency_id: agency.id, workspace_id: ws.id })
-  if (error) notice(error.code === '23505' ? 'That workspace is already linked to an agency.' : 'Workspace could not be linked.')
-  revalidatePath('/agency')
-  notice('Brand linked without changing its existing data.', 'ok')
+  if (error) brandError(error.code === '23505' ? 'That workspace is already linked to an agency.' : 'Workspace could not be linked.')
+  finishBrandSetup(ws.id)
 }
 
 export async function grantAccess(form: FormData) {

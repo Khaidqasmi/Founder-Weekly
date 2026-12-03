@@ -201,7 +201,7 @@ export async function proxy(request: NextRequest) {
   if (isAuth && user) {
     const url = request.nextUrl.clone()
     const next = url.searchParams.get('next')
-    url.pathname = next === '/brands' || next === '/agency' ? next : '/dashboard'
+    url.pathname = next === '/brands' || next === '/agency' || next === '/agency/brands/new' ? next : '/dashboard'
     url.search = ''
     return NextResponse.redirect(url)
   }

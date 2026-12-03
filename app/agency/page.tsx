@@ -2,8 +2,9 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { portalActor } from '@/lib/brand-portal/server'
-import { createAgency, createBrand, grantAccess, linkOwnedBrand, revokeAccess } from '@/lib/brand-portal/actions'
+import { createAgency, grantAccess, revokeAccess } from '@/lib/brand-portal/actions'
 import { isManagedBrandIdentity } from '@/lib/brand-portal/managed-rules'
+import { addBrandPath, canAddBrand } from '@/lib/brand-portal/brand-creation'
 import { panelOrigin } from '@/lib/brand-portal/rules'
 
 const input = 'w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm text-slate-900'
@@ -21,7 +22,6 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
   if (owner.error) throw new Error('Could not load agency')
   const agency = owner.data
   let brands: Row[] = []
-  let available: Row[] = []
   let grants: { id: string; email: string; role: 'team' | 'client'; workspace_id: string | null }[] = []
   if (agency) {
     const [links, owned, access] = await Promise.all([
@@ -32,7 +32,6 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
     if (links.error || owned.error || access.error) throw new Error('Could not load agency access')
     const linked = new Set(((links.data || []) as { workspace_id: string }[]).map(r => r.workspace_id))
     brands = ((owned.data || []) as Row[]).filter(r => linked.has(r.id))
-    available = ((owned.data || []) as Row[]).filter(r => !linked.has(r.id))
     grants = (access.data || []).filter((row: { email: string }) => !isManagedBrandIdentity(row.email))
   } else {
     const assigned = await db.from('portal_grants').select('id').eq('email', actor.email).limit(1)
@@ -57,24 +56,16 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
       ) : <>
         <section className="grid gap-4 md:grid-cols-2">
           <article className={card}>
-            <h2 className="text-lg font-bold">Brands</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold">Brands</h2>
+              {canAddBrand(actor) && <Link className={primary} href={addBrandPath}>Add brand</Link>}
+            </div>
             {brands.length ? <ul className="space-y-2">
               {brands.map(b => <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-100 px-3 py-2 text-sm">
                 <span className="font-medium">{b.business_name}</span>
                 <Link className="font-semibold text-violet-800 underline" href={'/agency/brands/' + b.id}>Onboard brand</Link>
               </li>)}
             </ul> : <p className="text-sm text-slate-600">No brands linked yet.</p>}
-            <form action={createBrand} className="flex flex-wrap items-end gap-2">
-              <div className="min-w-40 flex-1"><label htmlFor="brand-name" className="mb-1 block text-sm font-medium">New brand name</label>
-                <input className={input} id="brand-name" name="name" minLength={2} maxLength={90} required /></div>
-              <button className={primary} type="submit">Add brand</button>
-            </form>
-            {available.length > 0 && <form action={linkOwnedBrand} className="flex flex-wrap items-end gap-2">
-              <div className="min-w-40 flex-1"><label htmlFor="existing" className="mb-1 block text-sm font-medium">Existing workspace you own</label>
-                <select className={input} id="existing" name="workspace" required defaultValue=""><option value="" disabled>Select workspace</option>
-                  {available.map(b => <option key={b.id} value={b.id}>{b.business_name}</option>)}</select></div>
-              <button className={primary} type="submit">Link workspace</button>
-            </form>}
           </article>
           <article className={card}>
             <h2 className="text-lg font-bold">Account setup link</h2>
