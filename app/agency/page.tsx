@@ -5,7 +5,6 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { portalActor } from '@/lib/brand-portal/server'
 import { createAgency, grantAccess, revokeAccess } from '@/lib/brand-portal/actions'
 import { isManagedBrandIdentity } from '@/lib/brand-portal/managed-rules'
-import { addBrandPath, canAddBrand } from '@/lib/brand-portal/brand-creation'
 import { panelOrigin } from '@/lib/brand-portal/rules'
 
 const input = 'w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm text-slate-900'
@@ -57,10 +56,7 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
       ) : <>
         <section className="grid gap-4 md:grid-cols-2">
           <article className={card}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-bold">Brands</h2>
-              {canAddBrand(actor) && <Link prefetch={false} className={primary} href={addBrandPath}>Add brand</Link>}
-            </div>
+            <h2 className="text-lg font-bold">Brands</h2>
             {brands.length ? <ul className="space-y-2">
               {brands.map(b => <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-100 px-3 py-2 text-sm">
                 <span className="font-medium">{b.business_name}</span>

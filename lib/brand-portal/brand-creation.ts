@@ -2,7 +2,8 @@ import { notFound, redirect } from 'next/navigation'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { portalActor } from './server'
 
-export const addBrandPath = '/agency/brands/new'
+import { addBrandPath } from './rules'
+export { addBrandPath } from './rules'
 
 // Pin creation to the designated Founder Weekly account, not just an agency role
 // or a user-supplied email. Agency ownership is checked separately below.

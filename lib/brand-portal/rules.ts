@@ -1,3 +1,4 @@
+export const addBrandPath = '/agency/brands/new'
 export const panelOrigin = 'https://founder-weekly-omega.vercel.app'
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const normalizeEmail = (s: string) => s.trim().toLowerCase()

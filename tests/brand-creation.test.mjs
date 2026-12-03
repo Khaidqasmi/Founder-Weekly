@@ -87,3 +87,13 @@ test('login preserves only the exact Add Brand return path', () => {
   assert.equal(safeReturnPath(addPath), addPath)
   assert.equal(safeReturnPath('//example.test' + addPath), '/dashboard')
 })
+
+test('sidebar only offers registration to the same verified account as the server', async () => {
+  const h = harness(owner)
+  const { canShowRegisterBrand } = h.load('lib/brand-portal/sidebar-visibility.ts')
+  const verified = { ...owner, email_confirmed_at: '2026-01-01T00:00:00Z' }
+  assert.equal(await canShowRegisterBrand(verified), h.canAddBrand(owner))
+  assert.equal(await canShowRegisterBrand({ id: 'unrelated-account', email: ownerEmail, email_confirmed_at: verified.email_confirmed_at }), false)
+  assert.equal(await canShowRegisterBrand(owner), false)
+  assert.equal(await canShowRegisterBrand(null), false)
+})

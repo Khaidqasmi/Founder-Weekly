@@ -7,10 +7,12 @@ import { SiteHeader } from '@/components/site-header'
 import { SearchBar, NotificationBell, ProfileBlock } from '@/components/dashboard/widgets'
 import {
   BarChart3, FileText, Upload, ListChecks, Settings, CreditCard, Plug,
-  Menu, X, Truck, Clock, TrendingUp, PanelLeftClose, PanelLeftOpen,
+  Menu, X, Truck, Clock, TrendingUp, PanelLeftClose, PanelLeftOpen, Building2,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { addBrandPath } from '@/lib/brand-portal/rules'
+import { canShowRegisterBrand } from '@/lib/brand-portal/sidebar-visibility'
 import { AIAssistant } from '@/components/ai-assistant/ai-assistant'
 
 const COLLAPSE_KEY = 'fw-sidebar-collapsed'
@@ -30,7 +32,8 @@ const appLinks = [
   { href: '/billing', label: 'Billing', icon: CreditCard, authOnly: true },
 ]
 
-const isAppPage = (path: string) =>
+const registerBrandLink = { href: addBrandPath, label: 'Register Brand', icon: Building2, authOnly: true }
+const isAppPage = (path: string) => path === addBrandPath ||
   ['/dashboard', '/analytics', '/meta', '/couriers', '/history', '/data', '/actions', '/reports', '/integrations', '/settings', '/billing', '/onboarding', '/admin'].some((p) => path.startsWith(p))
 
 /** Tooltip shown next to icon-only sidebar items when collapsed. */
@@ -123,6 +126,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [email, setEmail] = useState<string | null>(null)
   const [checked, setChecked] = useState(false)
+  const [showRegisterBrand, setShowRegisterBrand] = useState(false)
   const sessionUser = useRef<string | null | undefined>(undefined)
 
   useEffect(() => {
@@ -143,9 +147,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     try {
       const supabase = createClient()
+      let active = true
+      let sessionRevision = 0
       // The initial session and subsequent changes already include the user.
       // Use it only for display; page/API access is verified on the server.
       const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+        const revision = ++sessionRevision
         const user = session?.user
         const nextUser = user?.id || null
         const previousUser = sessionUser.current
@@ -162,8 +169,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         const label = user?.user_metadata?.brand_login_label
         setEmail(user?.app_metadata.ecom_managed_brand === true && typeof label === 'string' ? label : user?.email ?? null)
         setChecked(true)
+        if (previousUser !== nextUser || !user) setShowRegisterBrand(false)
+        void canShowRegisterBrand(user).then(allowed => {
+          if (active && revision === sessionRevision) setShowRegisterBrand(allowed)
+        })
       })
-      return () => subscription.unsubscribe()
+      return () => {
+        active = false
+        subscription.unsubscribe()
+      }
     } catch {
       setChecked(true)
     }
@@ -183,7 +197,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     )
   }
 
-  const visibleLinks = isLoggedIn || !checked ? appLinks : appLinks.filter((l) => !l.authOnly)
+  const visibleLinks = showRegisterBrand && isLoggedIn
+    ? [appLinks[0], registerBrandLink, ...appLinks.slice(1)]
+    : isLoggedIn || !checked ? appLinks : appLinks.filter((l) => !l.authOnly)
 
   // A manually collapsed sidebar temporarily expands as an overlay on hover;
   // the content padding stays at rail width so the layout doesn't jump.
