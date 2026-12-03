@@ -1,13 +1,11 @@
 import Link from 'next/link'
 import { PendingSubmit } from '@/components/pending-submit'
 import { ownedBrand } from '@/lib/brand-portal/managed-server'
-import { panelOrigin } from '@/lib/brand-portal/rules'
 import { setManagedBrandLoginActive } from '@/lib/brand-portal/managed-actions'
 import { renameAgencyBrand } from '@/lib/brand-portal/actions'
 import { ConnectForm } from '@/app/brand-connections/connect-form'
 import { BrandAccountForm } from './account-form'
 import { SyncForm } from './sync-form'
-import { CopyLogin } from './copy-login'
 
 export const maxDuration = 300
 
@@ -32,7 +30,6 @@ export default async function BrandEditPage({ params, searchParams }: {
   const { db, agency, workspace } = await ownedBrand(brand)
   const section = sections.find(item => item.key === query.section)?.key || 'details'
   const path = '/agency/brands/' + workspace.id
-  const loginUrl = panelOrigin + '/brand-login?brand=' + workspace.id
   let accounts: Account[] = []
   let connections: Connection[] = []
   if (section === 'login') {
@@ -102,11 +99,6 @@ export default async function BrandEditPage({ params, searchParams }: {
         <h2 className="text-lg font-bold">Create owner login</h2>
         <p className="text-sm text-slate-600">The owner can see this brand’s data, but cannot access other brands or change integrations.</p>
         <BrandAccountForm brand={workspace.id} />
-        <div className="space-y-2 border-t border-violet-100 pt-4">
-          <p className="text-sm font-semibold">Share this login link with the owner</p>
-          <CopyLogin url={loginUrl} />
-          <p className="text-xs text-slate-600">Give them the login email and password you set, separately.</p>
-        </div>
       </article>
       <article className={card}>
         <h2 className="text-lg font-bold">Saved logins</h2>

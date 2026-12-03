@@ -1,12 +1,10 @@
-import Link from 'next/link'
 import { PendingSubmit } from '@/components/pending-submit'
 import { addTeamMember, removeTeamMember } from '@/lib/brand-portal/team-actions'
 import { requireTeamAdmin } from '@/lib/brand-portal/team-admin'
-import { panelOrigin } from '@/lib/brand-portal/rules'
 
 const card = 'space-y-4 rounded-xl border border-violet-100 bg-white p-5 sm:p-6'
 const messages: Record<string, { message: string; error?: true }> = {
-  added: { message: 'Team access granted. Share the team sign-in link with this person.' },
+  added: { message: 'Team access granted.' },
   removed: { message: 'Team access removed.' },
   'invalid-email': { message: 'Enter the staff member’s regular sign-in email.', error: true },
   'brand-email': { message: 'This email already has single-brand access. Use a separate staff email.', error: true },
@@ -55,15 +53,6 @@ export default async function AgencyTeamPage({ searchParams }: { searchParams: P
             <PendingSubmit aria-label={'Remove access for ' + member.email} className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-800 disabled:opacity-50">Remove</PendingSubmit>
           </form>
         </li>)}
-      </ul>
-    </section>
-    <section className={card}>
-      <h2 className="text-lg font-bold">Team sign-in</h2>
-      <p className="text-sm text-slate-600">After signing in with their approved email, staff can use Switch brand in the dashboard. If they do not have an account yet, share the one-time setup page.</p>
-      <ul className="space-y-2 text-sm">
-        <li><a className="panel-tap-target inline-flex items-center font-semibold text-violet-800 underline [overflow-wrap:anywhere]" href={panelOrigin + '/login?next=/brands'}>Team sign-in</a></li>
-        <li><Link prefetch={false} className="panel-tap-target inline-flex items-center font-semibold text-violet-800 underline" href="/brands">Open brand dashboard if already signed in</Link></li>
-        <li><a className="panel-tap-target inline-flex items-center font-semibold text-violet-800 underline [overflow-wrap:anywhere]" href={panelOrigin + '/brand-join'}>Set up a new sign-in</a></li>
       </ul>
     </section>
   </main>

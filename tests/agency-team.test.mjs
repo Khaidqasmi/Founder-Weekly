@@ -67,20 +67,3 @@ test('adding staff grants only read-only team access; existing client emails are
   await assert.rejects(addTeamMember(form), { message: '/agency/team?status=brand-email' })
   assert.equal(writes.length, 1)
 })
-
-test('a team sign-in lands on the brand switcher even with a management return path', async () => {
-  const form = new FormData()
-  form.set('email', 'staff@example.test')
-  form.set('password', 'fixture-password')
-  form.set('next', '/agency/team')
-  const { signIn } = load('lib/auth/actions.ts', {
-    'next/navigation': nav, '@/lib/constants': {},
-    '@/lib/auth/return-path': load('lib/auth/return-path.ts', {}),
-    '@/lib/brand-portal/managed-rules': {},
-    '@/lib/supabase/server': { createServerSupabaseClient: async () => ({ auth: {
-      signInWithPassword: async () => ({ data: { user: { id: 'staff', email: 'staff@example.test' } } }),
-    } }) },
-    '@/lib/brand-portal/server': { verifiedEmail: user => user.email, portalContext: async () => ({ agency: null, grants: [{ role: 'team' }] }) },
-  })
-  await assert.rejects(signIn(form), { message: '/brands' })
-})

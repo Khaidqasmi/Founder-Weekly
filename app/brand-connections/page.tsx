@@ -8,8 +8,8 @@ const card = 'space-y-4 rounded-xl border border-violet-100 bg-white p-5'
 export default async function BrandConnectionsPage() {
   const operator = await currentBrandOperator()
   if (!operator) return <main className="mx-auto max-w-xl space-y-3 px-4 py-10">
-    <h1 className="text-xl font-bold">Brand Operator required</h1><p>Use this brand’s login link and the Operator credentials assigned by your agency.</p>
-    <Link prefetch={false} href="/brand-login" className="text-violet-900 underline">Brand login</Link>
+    <h1 className="text-xl font-bold">Brand Operator required</h1><p>Choose Client and enter the credentials assigned by your agency.</p>
+    <Link prefetch={false} href="/login" className="text-violet-900 underline">Log in</Link>
   </main>
   const { data } = await operator.db.from('integration_connections').select('provider,status').eq('workspace_id', operator.workspace.id)
   const connected = (data || []) as { provider: string; status: string }[]

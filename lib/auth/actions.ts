@@ -1,11 +1,14 @@
 'use server'
 
-import { createServerSupabaseClient, createServiceRoleClient } from '@/lib/supabase/server'
+import { createServerSupabaseClient, createServiceRoleClient, createPasswordCheckClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { TRIAL_DAYS } from '@/lib/constants'
 import { portalContext, verifiedEmail } from '@/lib/brand-portal/server'
 import { isManagedBrandIdentity } from '@/lib/brand-portal/managed-rules'
 import { safeReturnPath } from '@/lib/auth/return-path'
+import { normalizeEmail, uuid, validEmail } from '@/lib/brand-portal/rules'
+import { resolvePanelAccount } from '@/lib/brand-portal/panel-account'
+import { isLoginRole } from '@/lib/auth/login-roles'
 
 export async function signUp(formData: FormData) {
   const supabase = await createServerSupabaseClient()
@@ -91,35 +94,80 @@ export async function signUp(formData: FormData) {
   redirect('/onboarding')
 }
 
-export async function signIn(formData: FormData) {
-  const supabase = await createServerSupabaseClient()
+export async function signIn(_: { error?: string }, formData: FormData): Promise<{ error?: string }> {
+  const role = formData.get('role')
+  if (!isLoginRole(role)) return { error: 'Choose Admin, Client, or Staff.' }
 
-  const email = String(formData.get('email') || '').trim()
-  const password = formData.get('password') as string
+  const email = normalizeEmail(String(formData.get('email') || ''))
+  const password = String(formData.get('password') || '')
+  const invalid = { error: 'The email or password did not match for this login option.' }
+  const unavailable = { error: 'Log in is temporarily unavailable. Please try again.' }
+  if (!validEmail(email) || isManagedBrandIdentity(email) || !password || password.length > 1024) return invalid
 
-  if (!email || !password) {
-    return { error: 'Please enter email and password.' }
-  }
-
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-
-  if (error) {
-    return { error: error.message }
-  }
-
-  const next = formData.get('next')
-  // Only permit known internal destinations, never arbitrary redirects.
-  const address = verifiedEmail(data.user)
-  if (data.user && address) {
-    const portal = await portalContext({ id: data.user.id, email: address }).catch(() => null)
-    if (portal && !portal.agency) {
-      // Staff use one login for the read-only brand switcher. An admin-looking
-      // return path does not change the role or expose management controls.
-      if (portal.grants.some(grant => grant.role === 'team')) redirect('/brands')
-      if (!next && portal.isClient) redirect('/brands')
+  const brand = formData.get('brand')
+  const legacyBrand = role === 'client' && typeof brand === 'string' && uuid.test(brand) ? brand : null
+  let destination: string
+  try {
+    let alias: { auth_alias: string; auth_user_id: string } | undefined
+    if (role === 'client') {
+      const db = createServiceRoleClient()
+      // The Client option accepts the email the agency provided, not an
+      // internal authentication alias. Never try a password across accounts.
+      const candidates = db.from('portal_managed_logins').select('auth_alias,auth_user_id,portal_brands!inner(archived_at)')
+        .eq('login_email', email).is('disabled_at', null).is('portal_brands.archived_at', null)
+      if (legacyBrand) candidates.eq('workspace_id', legacyBrand)
+      const { data, error } = await candidates.limit(2)
+      if (error) return unavailable
+      if ((data?.length ?? 0) > 1) return invalid
+      alias = data?.[0]
+      if (legacyBrand && !alias) return invalid
+      if (alias && !isManagedBrandIdentity(alias.auth_alias)) return invalid
     }
+
+    // Check credentials in memory. A wrong role must not create browser
+    // cookies or replace an existing browser session.
+    const verifier = createPasswordCheckClient()
+    const { data, error } = await verifier.auth.signInWithPassword({ email: alias?.auth_alias ?? email, password })
+    if (error && (error.status === 429 || (error.status ?? 0) >= 500)) return unavailable
+    const user = data?.user
+    const session = data?.session
+    const address = verifiedEmail(user)
+    if (error || !user || !session || !address) return invalid
+
+    if (alias) {
+      if (user.id !== alias.auth_user_id || address !== alias.auth_alias || user.app_metadata?.ecom_managed_brand !== true) return invalid
+      const account = await resolvePanelAccount(verifier, user)
+      if (!account?.readOnly || (legacyBrand && account.workspaceId !== legacyBrand)) return invalid
+      destination = '/dashboard'
+    } else {
+      if (address !== email || user.app_metadata?.ecom_managed_brand === true) return invalid
+      const portal = await portalContext({ id: user.id, email: address })
+      const hasTeam = portal.grants.some(grant => grant.role === 'team')
+      if (role === 'admin' && portal.agency) {
+        destination = safeReturnPath(formData.get('next'))
+      } else if (role === 'staff' && !portal.agency && hasTeam) {
+        destination = '/brands'
+      } else if (role === 'client' && portal.isClient && portal.brands.length === 1) {
+        destination = '/dashboard'
+      } else if (role === 'client' && !portal.agency && portal.grants.length === 0) {
+        // Keep existing self-service workspaces working, without granting
+        // agency rights or treating a random signup as a provisioned client.
+        const account = await resolvePanelAccount(verifier, user)
+        if (!account || account.readOnly) return invalid
+        const next = safeReturnPath(formData.get('next'))
+        destination = next === '/integrations' || next.startsWith('/api/oauth/shopify?') ? next : '/dashboard'
+      } else {
+        return invalid
+      }
+    }
+
+    const auth = await createServerSupabaseClient()
+    const result = await auth.auth.setSession({ access_token: session.access_token, refresh_token: session.refresh_token })
+    if (result.error || !result.data.session) return unavailable
+  } catch {
+    return unavailable
   }
-  redirect(safeReturnPath(next))
+  redirect(destination)
 }
 
 export async function signOut() {

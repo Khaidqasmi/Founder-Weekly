@@ -178,6 +178,8 @@ function PanelShell({ children, session }: { children: React.ReactNode; session:
     }
   }, [open])
 
+  if (pathname === '/login') return <main className="min-w-0 flex-1">{children}</main>
+
   const chrome = panelChrome(pathname)
   // Brand viewers and operators get their own page controls, not the agency menu.
   if (chrome === 'brand') return <div className="panel-purple panel-mobile-controls panel-edge-content min-h-dvh min-w-0 flex-1">{children}</div>

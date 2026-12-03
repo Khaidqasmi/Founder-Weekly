@@ -3,7 +3,6 @@
 import { randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { createServerSupabaseClient, createServiceRoleClient } from '@/lib/supabase/server'
 import { managedDomain, isManagedBrandIdentity, validBrandPassword } from './managed-rules'
 import { normalizeEmail, uuid, validEmail } from './rules'
 import { ownedBrand } from './managed-server'
@@ -22,6 +21,10 @@ export async function createManagedBrandLogin(brand: string, _: BrandAccountResu
   const duplicate = await db.from('portal_managed_logins').select('id').eq('workspace_id', workspace.id).eq('login_email', email).maybeSingle()
   if (duplicate.error) return { error: 'Could not check current brand logins.' }
   if (duplicate.data) return { error: 'This email already has a login for this brand. Use Change password on that account.' }
+  const active = await db.from('portal_managed_logins').select('id,portal_brands!inner(archived_at)')
+    .eq('login_email', email).is('disabled_at', null).is('portal_brands.archived_at', null).limit(1)
+  if (active.error) return { error: 'Could not check current brand logins.' }
+  if (active.data?.length) return { error: 'Use a different email for this brand’s Client login.' }
 
   // The address confirmed here is a new reserved internal identity, never
   // the external login email. This does not confirm or change anyone’s real email account.
@@ -47,7 +50,7 @@ export async function createManagedBrandLogin(brand: string, _: BrandAccountResu
     }
   }
   revalidatePath('/agency/brands/' + brand)
-  return { success: 'Owner login created. Share this brand’s link, email and password with its owner.' }
+  return { success: 'Client login created.' }
 }
 
 export async function updateManagedBrandPassword(brand: string, id: string, _: BrandAccountResult, form: FormData): Promise<BrandAccountResult> {
@@ -65,26 +68,6 @@ export async function updateManagedBrandPassword(brand: string, id: string, _: B
   const changed = await db.auth.admin.updateUserById(data.auth_user_id, { password })
   if (changed.error) return { error: 'Could not change the password.' }
   return { success: 'Password changed for this brand account only.' }
-}
-
-export async function signInToBrand(brand: string, _: BrandAccountResult, form: FormData): Promise<BrandAccountResult> {
-  const label = normalizeEmail(String(form.get('email') || ''))
-  const password = String(form.get('password') || '')
-  const invalid = { error: 'The brand link, email, or password did not match.' }
-  if (!uuid.test(brand) || !validEmail(label) || !password || new TextEncoder().encode(password).length > 72) return invalid
-
-  const db = createServiceRoleClient()
-  const { data, error } = await db.from('portal_managed_logins').select('auth_alias,auth_user_id,access_role,portal_brands!inner(archived_at)')
-    .eq('workspace_id', brand).eq('login_email', label).is('disabled_at', null).is('portal_brands.archived_at', null).maybeSingle()
-  if (error || !data || !isManagedBrandIdentity(data.auth_alias)) return invalid
-  const auth = await createServerSupabaseClient()
-  const result = await auth.auth.signInWithPassword({ email: data.auth_alias, password })
-  if (result.error) return invalid
-  if (result.data.user?.id !== data.auth_user_id || result.data.user?.app_metadata.ecom_managed_brand !== true) {
-    await auth.auth.signOut({ scope: 'local' })
-    return invalid
-  }
-  redirect('/dashboard')
 }
 
 export async function setManagedBrandLoginActive(brand: string, id: string, active: boolean, _: FormData) {
