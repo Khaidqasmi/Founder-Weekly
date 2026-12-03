@@ -59,6 +59,7 @@ const DEMO_SHIPMENTS: Shipment[] = [
 ]
 
 function CodReceiptsSection({ couriers }: { couriers: string[] }) {
+  const { readOnly } = usePanelAccess()
   // API-fetched remittances
   const [remittances, setRemittances] = useState<Remittance[]>([])
   const [fetching, setFetching] = useState(false)
@@ -144,7 +145,7 @@ function CodReceiptsSection({ couriers }: { couriers: string[] }) {
         <div>
           <h2 className="text-lg font-bold text-[#312b63]">COD Payment Slips</h2>
           <p className="text-xs text-[#6d64b8] mt-0.5">
-            {hasApiKeys ? 'Auto-fetched from your connected couriers' : 'Connect a courier on the Integrations page to auto-fetch slips'}
+            {hasApiKeys ? 'Auto-fetched from your connected couriers' : readOnly ? 'Your agency manages courier connections for this brand.' : 'Connect a courier on the Integrations page to auto-fetch slips'}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -217,20 +218,20 @@ function CodReceiptsSection({ couriers }: { couriers: string[] }) {
           <p className="text-xs text-[#8d87b8] mt-1">
             {hasApiKeys
               ? 'Your connected couriers have no remittances yet, or their API does not support remittance fetching.'
-              : 'Connect Trax, Leopards, or PostEx on the Integrations page and slips will appear here automatically.'}
+              : readOnly ? 'Your agency can connect a courier; its shipments and payment slips will appear here.' : 'Connect Trax, Leopards, or PostEx on the Integrations page and slips will appear here automatically.'}
           </p>
         </div>
       )}
 
       {/* Manual upload toggle */}
-      <div className="flex items-center gap-2 mb-3">
+      {!readOnly && <div className="flex items-center gap-2 mb-3">
         <button onClick={() => setShowManual(!showManual)} className="text-xs text-blue-400 hover:underline flex items-center gap-1">
           <Upload className="w-3 h-3" />
           {showManual ? 'Hide manual upload' : 'Add receipt manually (for couriers without API)'}
         </button>
-      </div>
+      </div>}
 
-      {showManual && (
+      {!readOnly && showManual && (
         <>
           <Card className="mb-4">
             <CardHeader className="pb-2"><CardTitle className="text-sm">Upload Receipt Manually</CardTitle></CardHeader>
