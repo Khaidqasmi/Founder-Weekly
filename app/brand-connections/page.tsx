@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { PendingSubmit } from '@/components/pending-submit'
+import { signOut } from '@/lib/auth/actions'
 import { currentBrandOperator } from '@/lib/brand-portal/managed-server'
 import { ConnectForm } from './connect-form'
 
@@ -13,10 +15,15 @@ export default async function BrandConnectionsPage() {
   const connected = (data || []) as { provider: string; status: string }[]
   const status = (name: string) => connected.some(c => c.provider === name && c.status === 'connected') ? 'Connected' : 'Not connected'
   return <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 text-slate-900 sm:px-8">
-    <header className="space-y-2">
-      <p className="text-sm font-semibold text-violet-700">Ecom Panel · Brand Operator</p>
-      <h1 className="text-3xl font-bold">{operator.workspace.business_name} connections</h1>
-      <p className="text-sm text-slate-600">Credentials apply only to this brand. A different store’s existing history is never replaced by this form.</p>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div className="space-y-2">
+        <p className="text-sm font-semibold text-violet-700">Ecom Panel · Brand Operator</p>
+        <h1 className="text-3xl font-bold">{operator.workspace.business_name} connections</h1>
+        <p className="text-sm text-slate-600">Credentials apply only to this brand. A different store’s existing history is never replaced by this form.</p>
+      </div>
+      <form action={signOut}>
+        <PendingSubmit className="rounded-lg border border-violet-200 bg-white px-4 py-2 text-sm font-semibold text-violet-800">Log out</PendingSubmit>
+      </form>
     </header>
     <section className="grid items-start gap-4 sm:grid-cols-2">
       <article className={card}><h2 className="text-lg font-bold">Shopify · {status('shopify')}</h2>

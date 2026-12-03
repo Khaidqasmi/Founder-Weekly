@@ -12,6 +12,7 @@ import {
 import { useState, useEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { addBrandPath } from '@/lib/brand-portal/rules'
+import { panelChrome } from '@/lib/panel-chrome'
 import { canShowRegisterBrand } from '@/lib/brand-portal/sidebar-visibility'
 import { AIAssistant } from '@/components/ai-assistant/ai-assistant'
 
@@ -33,9 +34,6 @@ const appLinks = [
 ]
 
 const registerBrandLink = { href: addBrandPath, label: 'Register Brand', icon: Building2, authOnly: true }
-const isAppPage = (path: string) => path === addBrandPath ||
-  ['/dashboard', '/analytics', '/meta', '/couriers', '/history', '/data', '/actions', '/reports', '/integrations', '/settings', '/billing', '/onboarding', '/admin'].some((p) => path.startsWith(p))
-
 /** Tooltip shown next to icon-only sidebar items when collapsed. */
 function SideTooltip({ label }: { label: string }) {
   return (
@@ -59,7 +57,7 @@ function NavLinks({
   return (
     <div className="space-y-1">
       {links.map((item) => {
-        const active = pathname === item.href
+        const active = pathname === item.href || (item.href === addBrandPath && pathname.startsWith('/agency/brands/'))
         return (
           <Link prefetch={false}
             key={item.href}
@@ -158,7 +156,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         const previousUser = sessionUser.current
         sessionUser.current = nextUser
         const path = window.location.pathname
-        const privateView = isAppPage(path) || /^\/(agency|brands|brand-connections)(\/|$)/.test(path)
+        const privateView = panelChrome(path) !== 'site'
         if ((event === 'SIGNED_OUT' || (previousUser !== undefined && previousUser !== nextUser)) && privateView) {
           // A full navigation discards all rendered data from the previous account.
           try { localStorage.removeItem('fw-notifications') } catch {}
@@ -187,8 +185,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setOpen(false)
   }, [pathname])
 
-  // Marketing pages keep the existing top navigation untouched.
-  if (!isAppPage(pathname)) {
+  const chrome = panelChrome(pathname)
+  // Brand viewers and operators get their own page controls, not the agency menu.
+  if (chrome === 'brand') return <div className="min-h-screen flex-1">{children}</div>
+
+  // Public pages keep the existing top navigation.
+  if (chrome === 'site') {
     return (
       <>
         <SiteHeader isLoggedIn={isLoggedIn} checked={checked} />
