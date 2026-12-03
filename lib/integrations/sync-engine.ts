@@ -70,10 +70,10 @@ export async function syncShopifyData(ctx: SyncContext) {
             workspace_id: workspaceId,
             product_name: `${product.title}${variant.title !== 'Default Title' ? ` - ${variant.title}` : ''}`,
             sku: variant.sku || '',
-            current_stock: variant.inventory_quantity || 0,
+            current_stock: variant.inventoryQuantity || 0,
             reorder_level: 10,
             selling_price: Number(variant.price) || 0,
-            cost_price: Number(variant.compare_at_price) || 0,
+            cost_price: Number(variant.compareAtPrice) || 0,
             source: 'shopify',
       }))
     )

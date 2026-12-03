@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase/server'
 import { decryptToken } from '@/lib/crypto'
 import { validateDateRange } from '@/lib/date-range'
+import { resolvePanelAccount } from '@/lib/brand-portal/panel-account'
 
 async function graphGet(url: string) {
   const res = await fetch(url)
@@ -380,20 +381,20 @@ export async function GET(req: NextRequest) {
   const supabase = await createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const account = await resolvePanelAccount(supabase, user)
+  if (!account) return NextResponse.json({ error: 'No workspace' }, { status: 403 })
 
   // Get token — try Supabase first, fall back to header (authenticated users only)
-  let token = req.headers.get('x-meta-token') || ''
-  let adAccountId = req.headers.get('x-meta-account') || ''
+  let token = account.readOnly ? '' : req.headers.get('x-meta-token') || ''
+  let adAccountId = account.readOnly ? '' : req.headers.get('x-meta-account') || ''
 
   if (!token) {
     try {
-      const { data: member } = await supabase
-        .from('workspace_members').select('workspace_id').eq('user_id', user.id).single()
-      if (member) {
-        const { data: conn } = await supabase
+      {
+        const { data: conn } = await account.supabase
           .from('integration_connections')
           .select('access_token_encrypted, ad_account_id')
-          .eq('workspace_id', member.workspace_id)
+          .eq('workspace_id', account.workspaceId)
           .eq('provider', 'meta')
           .eq('status', 'connected')
           .single()

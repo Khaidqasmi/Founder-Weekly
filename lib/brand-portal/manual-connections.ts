@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { encryptToken } from '@/lib/crypto'
 import { SHOPIFY_API_VERSION } from '@/lib/integrations/shopify/graphql'
 import { currentBrandOperator, ownedBrand } from './managed-server'
+import { syncWorkspaceProvider } from '@/lib/integrations/workspace-sync'
 
 const shopDomain = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.myshopify\.com$/
 const keyFormat = /^[A-Za-z0-9._-]{16,2048}$/
@@ -86,7 +87,14 @@ async function saveVerifiedConnection(
     revalidatePath('/brand-connections')
     revalidatePath('/agency/brands/' + operator.workspace.id)
     revalidatePath('/agency')
-    return { success: 'Connection verified and saved. Select Sync now to import data.' }
+    try {
+      await syncWorkspaceProvider(operator.db, operator.workspace.id, provider)
+    } catch {
+      return { success: 'Connection verified and saved.', error: 'Initial sync could not finish. Use Sync now to retry; your credentials are saved.' }
+    }
+    revalidatePath('/dashboard')
+    revalidatePath('/brands')
+    return { success: 'Connection verified, saved, and initial data sync finished.' }
   } catch {
     return { error: 'Could not reach the provider or save the connection. No credentials were shown or copied back.' }
   }

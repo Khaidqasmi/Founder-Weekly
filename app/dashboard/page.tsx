@@ -1,5 +1,7 @@
 'use client'
 
+import { usePanelAccess } from '@/components/panel-access'
+
 import { singleFlight } from '@/lib/single-flight'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
@@ -130,7 +132,7 @@ type RangeCache = Map<string, { data: any; ts: number }>
 type RangeResult = { data: any | null; status: number; error?: string }
 type Inflight = Map<string, Promise<RangeResult>>
 
-function initialDateRange() {
+function initialDateRange(defaultDays = 0) {
   const today = daysAgoDateKey(0)
   try {
     const raw = sessionStorage.getItem(DATE_RANGE_KEY)
@@ -140,7 +142,7 @@ function initialDateRange() {
       return { from: saved.from, to: saved.to }
     }
   } catch {}
-  return { from: today, to: today }
+  return { from: daysAgoDateKey(defaultDays), to: today }
 }
 
 function rangeKey(from?: string, to?: string) {
@@ -181,6 +183,7 @@ function fetchRange(rangeCache: RangeCache, inflight: Inflight, from?: string, t
 /* ---------- Page ---------- */
 
 export default function DashboardPage() {
+  const { readOnly, brandName, loading: accessLoading } = usePanelAccess()
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -312,7 +315,8 @@ export default function DashboardPage() {
   }
 
   useEffect(() => {
-    const { from, to } = initialDateRange()
+    if (accessLoading) return
+    const { from, to } = initialDateRange(readOnly ? 29 : 0)
     setDateFrom(from)
     setDateTo(to)
     setActiveRange({ from, to })
@@ -321,7 +325,7 @@ export default function DashboardPage() {
     fetchDashboard(from || undefined, to || undefined)
     return () => { fetchSeq.current++ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [accessLoading, readOnly])
 
   // Stable identity for the mapped chart array so the memoized chart skips re-render
   const topProductsChart = useMemo(
@@ -419,7 +423,7 @@ export default function DashboardPage() {
         )}
 
         {/* Trial Banner */}
-        {!isDemo && data.trial?.status === 'active' && !trialExpired && (
+        {!readOnly && !isDemo && data.trial?.status === 'active' && !trialExpired && (
           <DashboardCard tone="lilac" className="mb-6 flex flex-col items-start justify-between gap-2 p-5 sm:flex-row sm:items-center">
             <p className="text-sm text-[#6d64b8]">
               <strong className="text-[#8b5cf6]">{trialDays} day{trialDays !== 1 ? 's' : ''}</strong> left in your free trial
@@ -427,7 +431,7 @@ export default function DashboardPage() {
             <LinkButton href="/billing" size="sm" className="rounded-full bg-gradient-to-r from-[#ec4899] to-[#a855f7] text-white shadow-[0_4px_14px_rgba(236,72,153,0.35)] hover:opacity-90">Upgrade Now</LinkButton>
           </DashboardCard>
         )}
-        {trialExpired && (
+        {!readOnly && trialExpired && (
           <DashboardCard tone="pink" className="mb-6 flex flex-col items-start justify-between gap-2 p-5 sm:flex-row sm:items-center">
             <p className="text-sm font-medium text-[#db2777]">Your free trial has expired. Upgrade to continue using all features.</p>
             <LinkButton href="/billing" size="sm" className="rounded-full bg-gradient-to-r from-[#ec4899] to-[#a855f7] text-white shadow-[0_4px_14px_rgba(236,72,153,0.35)] hover:opacity-90">Upgrade Now</LinkButton>
@@ -436,7 +440,7 @@ export default function DashboardPage() {
 
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#312b63]">Dashboard</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-[#312b63]">{brandName || "Dashboard"}</h1>
             <p className="mt-0.5 text-sm text-[#8d87b8]">Your business at a glance</p>
           </div>
           <div className="flex items-center gap-2">
@@ -512,7 +516,7 @@ export default function DashboardPage() {
                     {c.last_sync_at && <span className="ml-1.5 text-[#a79fd6]">({new Date(c.last_sync_at).toLocaleDateString()})</span>}
                   </button>
                 ))}
-                <LinkButton href="/history" variant="ghost" size="sm" className="ml-auto h-7 rounded-full text-xs text-[#6d64b8] hover:bg-[#f4f0fd] hover:text-[#312b63]">View All History</LinkButton>
+                <LinkButton href={readOnly ? "/shopify" : "/history"} variant="ghost" size="sm" className="ml-auto h-7 rounded-full text-xs text-[#6d64b8] hover:bg-[#f4f0fd] hover:text-[#312b63]">{readOnly ? "View Shopify" : "View All History"}</LinkButton>
               </div>
             )}
             {data?.dataMeta && (
@@ -544,12 +548,12 @@ export default function DashboardPage() {
             <button type="button" onClick={refreshData} disabled={refreshing}>
               <RefreshCw className={refreshing ? 'size-4 animate-spin' : 'size-4'} /> {refreshing ? 'Loading…' : 'Refresh data'}
             </button>
-            <LinkButton href="/reports" variant="ghost" className="ecom-quick-report">View reports</LinkButton>
+            <LinkButton href={readOnly ? "/analytics" : "/reports"} variant="ghost" className="ecom-quick-report">{readOnly ? "View analytics" : "View reports"}</LinkButton>
           </div>}
           {isLoggedIn && <section aria-labelledby="dashboard-activity" className="ecom-activity">
             <div className="flex items-center justify-between gap-3">
               <h2 id="dashboard-activity" className="font-semibold">Recent activity</h2>
-              <LinkButton href="/history" variant="ghost" size="sm" className="ecom-activity-link">View history</LinkButton>
+              <LinkButton href={readOnly ? "/shopify" : "/history"} variant="ghost" size="sm" className="ecom-activity-link">{readOnly ? "View Shopify" : "View history"}</LinkButton>
             </div>
             {data.dataMeta?.connections?.some((connection: { last_sync_at?: string }) => connection.last_sync_at) ? (
               <ul className="divide-y divide-violet-100">
@@ -672,7 +676,7 @@ export default function DashboardPage() {
           <DashboardCard className="mb-8 p-5">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[#312b63]">Next 5 Actions</h3>
-              {!isDemo && <LinkButton href="/actions" variant="outline" size="sm" className="rounded-full border-[#e4defa] bg-white text-[#6d64b8] hover:bg-[#f4f0fd] hover:text-[#312b63]">View All</LinkButton>}
+              {!readOnly && !isDemo && <LinkButton href="/actions" variant="outline" size="sm" className="rounded-full border-[#e4defa] bg-white text-[#6d64b8] hover:bg-[#f4f0fd] hover:text-[#312b63]">View All</LinkButton>}
             </div>
             <div role="region" aria-label="Recent actions table" tabIndex={0} className="panel-table-scroll">
               <table className="w-full min-w-[21rem] sm:min-w-0">

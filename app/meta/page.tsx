@@ -1,5 +1,7 @@
 'use client'
 
+import { usePanelAccess } from '@/components/panel-access'
+
 import { singleFlight } from '@/lib/single-flight'
 import { useEffect, useRef, useState } from 'react'
 import { KPICard } from '@/components/dashboard/kpi-card'
@@ -221,6 +223,7 @@ function CreativePreview({ ad }: { ad: Ad }) {
 }
 
 export default function MetaPage() {
+  const { readOnly } = usePanelAccess()
   const [data, setData] = useState<MetaData>(DEMO)
   const [loading, setLoading] = useState(false)
   const [isDemo, setIsDemo] = useState(true)
@@ -288,6 +291,12 @@ export default function MetaPage() {
 
   const ti = data.totalInsights
 
+  if (readOnly && isDemo) return <div className="mx-auto max-w-7xl px-4 py-8"><div className="rounded-3xl border border-[#e4defa] bg-white/80 p-6 text-[#312b63]">
+    <h1 className="text-2xl font-bold">Meta Ads</h1>
+    <p role="status" className="mt-3 text-sm">{loading ? 'Loading your ad account…' : error || 'Meta Ads is not connected for this brand yet. Your agency manages this connection.'}</p>
+    <button type="button" disabled={loading} onClick={() => fetchData(preset, customRange, true)} className="mt-4 rounded-full bg-violet-700 px-4 py-2 text-sm font-semibold text-white">Refresh</button>
+  </div></div>
+
   return (
     <div className="min-h-screen bg-[#f5f3fb]">
       <div className="max-w-7xl mx-auto px-4 py-8">
@@ -317,7 +326,7 @@ export default function MetaPage() {
               className="flex items-center gap-1.5 text-xs border border-[#e4defa] rounded-lg px-3 py-2 hover:border-[#e4defa] transition-colors disabled:opacity-50">
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
             </button>
-            {isDemo && (
+            {isDemo && !readOnly && (
               <a href="/integrations" className="flex items-center gap-1.5 text-xs bg-[#1877F2] text-white rounded-lg px-3 py-2 hover:opacity-90 transition-opacity font-medium">
                 <Zap className="w-3.5 h-3.5" /> Connect Meta
               </a>

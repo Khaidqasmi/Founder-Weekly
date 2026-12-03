@@ -42,6 +42,10 @@ function harness() {
       if (name === 'server-only') return {}
       if (name === 'next/server') return { NextResponse: { json: (data, init) => Response.json(data, init), redirect: url => Response.redirect(url, 307) } }
       if (name === '@/lib/supabase/server') return { createServerSupabaseClient: async () => db }
+      if (name === '@/lib/brand-portal/panel-account') return { resolvePanelAccount: async (client, identity) => {
+        const { data } = await client.from('workspace_members').select('workspace_id').eq('user_id', identity.id).single()
+        return { supabase: client, workspaceId: data.workspace_id, readOnly: false }
+      } }
       if (name === '@/lib/temporary-data') return { purgeProviderTemporaryData: () => { throw new Error('Unexpected data purge') } }
       if (name.startsWith('@/')) return load(`${name.slice(2)}.ts`)
       return require(name)

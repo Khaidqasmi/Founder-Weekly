@@ -1,5 +1,7 @@
 'use client'
 
+import { usePanelAccess } from '@/components/panel-access'
+
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -411,10 +413,11 @@ function shipmentFilterDate(shipment: Shipment): Date | null {
 }
 
 export default function CouriersPage() {
-  const [shipments, setShipments] = useState<Shipment[]>(DEMO_SHIPMENTS)
+  const { readOnly, loading: accessLoading } = usePanelAccess()
+  const [shipments, setShipments] = useState<Shipment[]>([])
   const [loading, setLoading] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
-  const [isDemo, setIsDemo] = useState(true)
+  const [isDemo, setIsDemo] = useState(false)
   const [connectedCouriers, setConnectedCouriers] = useState<string[]>([])
   const [showSetup, setShowSetup] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -446,11 +449,11 @@ export default function CouriersPage() {
         setIsDemo(false)
       } else if (result.errors.length > 0) {
         setErrors(result.errors)
-        setShipments(connected.length > 0 ? [] : DEMO_SHIPMENTS)
-        setIsDemo(connected.length === 0)
+        setShipments(connected.length > 0 || readOnly ? [] : DEMO_SHIPMENTS)
+        setIsDemo(!readOnly && connected.length === 0)
       } else {
-        setShipments(connected.length > 0 ? [] : DEMO_SHIPMENTS)
-        setIsDemo(connected.length === 0)
+        setShipments(connected.length > 0 || readOnly ? [] : DEMO_SHIPMENTS)
+        setIsDemo(!readOnly && connected.length === 0)
       }
       if (result.errors.length > 0) {
         setErrors(result.errors)
@@ -465,8 +468,8 @@ export default function CouriersPage() {
   }
 
   useEffect(() => {
-    refreshData()
-  }, [])
+    if (!accessLoading) refreshData()
+  }, [accessLoading, readOnly])
 
   // Inclusive boundaries: from = start of first day (00:00:00.000),
   // to = end of today (23:59:59.999) so same-day shipments — including ones
@@ -561,9 +564,9 @@ export default function CouriersPage() {
             <p className="text-sm text-[#6d64b8] mt-0.5">Track all your shipments across couriers in one place</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setShowSetup(!showSetup)}>
+            {!readOnly && <Button variant="outline" size="sm" onClick={() => setShowSetup(!showSetup)}>
               {showSetup ? 'Hide Setup' : 'Connect Couriers'}
-            </Button>
+            </Button>}
             <Button size="sm" onClick={refreshData} disabled={loading}>
               <RefreshCw className={`w-4 h-4 mr-1 ${loading ? 'animate-spin' : ''}`} />
               {loading ? 'Syncing...' : 'Refresh'}
@@ -600,7 +603,7 @@ export default function CouriersPage() {
         )}
 
         {/* Courier Setup */}
-        {showSetup && (
+        {!readOnly && showSetup && (
           <Card className="mb-6">
             <CardHeader>
               <CardTitle className="text-lg">Connect Your Courier Portals</CardTitle>

@@ -84,7 +84,7 @@ export async function signInToBrand(brand: string, _: BrandAccountResult, form: 
     await auth.auth.signOut({ scope: 'local' })
     return invalid
   }
-  redirect(data.access_role === 'operator' ? '/brand-connections' : '/brands?brand=' + brand)
+  redirect('/dashboard')
 }
 
 export async function setManagedBrandLoginActive(brand: string, id: string, active: boolean, _: FormData) {

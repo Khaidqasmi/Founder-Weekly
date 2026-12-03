@@ -5,6 +5,7 @@ import { resolveShopifyAccessToken } from '@/lib/integrations/sync-engine'
 import { decryptToken } from '@/lib/crypto'
 import type { Order } from '@/lib/types'
 import { validateDateRange } from '@/lib/date-range'
+import { resolvePanelAccount } from '@/lib/brand-portal/panel-account'
 
 type SyncedOrder = Partial<Order> & { source?: string }
 
@@ -185,17 +186,14 @@ export async function GET(request: NextRequest) {
   if (rangeError) return jsonNoStore({ error: rangeError }, { status: 400 })
 
   try {
-    const supabase = await createServerSupabaseClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const client = await createServerSupabaseClient()
+    const { data: { user } } = await client.auth.getUser()
     if (!user) return jsonNoStore({ error: 'Unauthorized' }, { status: 401 })
 
-    const { data: member } = await supabase
-      .from('workspace_members')
-      .select('workspace_id')
-      .eq('user_id', user.id)
-      .single()
-
-    if (!member) return jsonNoStore({ error: 'No workspace' }, { status: 404 })
+    const account = await resolvePanelAccount(client, user)
+    if (!account) return jsonNoStore({ error: 'No workspace' }, { status: 403 })
+    const supabase = account.supabase
+    const member = { workspace_id: account.workspaceId }
 
     const { data: connection } = await supabase
       .from('integration_connections')

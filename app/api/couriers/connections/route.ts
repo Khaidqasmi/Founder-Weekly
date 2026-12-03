@@ -20,6 +20,7 @@ export async function GET() {
 async function save(request: Request, disconnect: boolean) {
   const account = await courierAccount()
   if (!account) return NextResponse.json({ error: 'Sign in to Ecom Panel first' }, { status: 401, headers })
+  if (account.readOnly) return NextResponse.json({ error: 'Your agency manages courier connections.' }, { status: 403, headers })
   const body = await request.json().catch(() => null)
   if (!body || typeof body.provider !== 'string' || !Object.hasOwn(fields, body.provider)) {
     return NextResponse.json({ error: 'Unknown courier' }, { status: 400, headers })

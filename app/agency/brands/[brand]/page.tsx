@@ -9,6 +9,8 @@ import { BrandAccountForm } from './account-form'
 import { SyncForm } from './sync-form'
 import { CopyLogin } from './copy-login'
 
+export const maxDuration = 300
+
 const card = 'space-y-4 rounded-xl border border-violet-100 bg-white p-5 sm:p-6'
 const primary = 'rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50'
 const sections = [

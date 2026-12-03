@@ -7,12 +7,13 @@ import { SiteHeader } from '@/components/site-header'
 import { SearchBar, NotificationBell, ProfileBlock } from '@/components/dashboard/widgets'
 import {
   BarChart3, FileText, Upload, ListChecks, Settings, CreditCard, Plug,
-  Menu, X, Truck, Clock, TrendingUp, PanelLeftClose, PanelLeftOpen, Building2, Users,
+  Menu, X, Truck, Clock, TrendingUp, PanelLeftClose, PanelLeftOpen, Building2, Users, ShoppingBag,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { panelChrome } from '@/lib/panel-chrome'
 import { usePanelSession } from '@/components/use-panel-session'
 import { AIAssistant } from '@/components/ai-assistant/ai-assistant'
+import { PanelAccessContext } from '@/components/panel-access'
 
 const COLLAPSE_KEY = 'fw-sidebar-collapsed'
 
@@ -118,12 +119,21 @@ function SidebarFooter({
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  const session = usePanelSession(pathname)
+  return <PanelAccessContext.Provider value={{ readOnly: session.account === undefined || session.account?.readOnly === true, loading: session.account === undefined, brandName: session.account?.brandName || '' }}>
+    <PanelShell session={session}>{children}</PanelShell>
+  </PanelAccessContext.Provider>
+}
+
+function PanelShell({ children, session }: { children: React.ReactNode; session: ReturnType<typeof usePanelSession> }) {
+  const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const mobileDialog = useRef<HTMLDialogElement>(null)
   const mobileTrigger = useRef<HTMLButtonElement>(null)
   const [collapsed, setCollapsed] = useState(false)
   const [hovered, setHovered] = useState(false)
-  const { account, unavailable, retry } = usePanelSession(pathname)
+  const { account, unavailable, retry } = session
+  const readOnly = account?.readOnly === true
   const isLoggedIn = Boolean(account)
   const email = account?.label ?? null
   const checked = account !== undefined
@@ -182,7 +192,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     )
   }
 
-  const visibleLinks = showRegisterBrand && isLoggedIn
+  const clientLinks = [
+    { ...appLinks[0], label: 'Overview' },
+    { href: '/shopify', label: 'Shopify', icon: ShoppingBag },
+    appLinks[1], appLinks[2], appLinks[3],
+  ]
+  const visibleLinks = readOnly || !checked ? clientLinks : showRegisterBrand && isLoggedIn
     ? [appLinks[0], brandsLink, teamLink, ...appLinks.slice(1)]
     : isLoggedIn || !checked ? appLinks : appLinks.filter((l) => !l.authOnly)
 
@@ -190,7 +205,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // the content padding stays at rail width so the layout doesn't jump.
   const expanded = !collapsed || hovered
 
-  const mobileLinks = [
+  const mobileLinks = readOnly ? [clientLinks[0], clientLinks[1], appLinks[3]] : [
     { ...appLinks[0], label: 'Overview' },
     ...(showRegisterBrand && isLoggedIn ? [brandsLink] : [appLinks[1]]),
     { href: isLoggedIn ? '/reports' : '/meta', label: isLoggedIn ? 'Reports' : 'Ads', icon: isLoggedIn ? FileText : TrendingUp },
@@ -307,7 +322,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <SearchBar pages={visibleLinks} className="hidden w-full max-w-xs sm:block" />
             <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-3">
               {isLoggedIn && <NotificationBell />}
-              <ProfileBlock email={email} checked={checked} unavailable={unavailable} retry={retry} />
+              <ProfileBlock email={email} checked={checked} unavailable={unavailable} retry={retry} readOnly={readOnly} />
             </div>
           </div>
         </header>
@@ -326,7 +341,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Menu size={21} aria-hidden="true" /><span>More</span>
         </button>
       </nav>
-      {isLoggedIn && <div className="panel-assistant"><AIAssistant /></div>}
+      {isLoggedIn && !readOnly && <div className="panel-assistant"><AIAssistant /></div>}
     </div>
   )
 }

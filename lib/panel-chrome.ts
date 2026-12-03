@@ -1,7 +1,7 @@
 const panelSections = [
   '/dashboard', '/analytics', '/meta', '/couriers', '/history', '/data',
   '/actions', '/reports', '/integrations', '/settings', '/billing', '/onboarding',
-  '/admin', '/agency',
+  '/admin', '/agency', '/shopify',
 ]
 
 const isSection = (path: string, section: string) => path === section || path.startsWith(section + '/')

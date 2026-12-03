@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { clientRequestAllowed } from '@/lib/brand-portal/client-navigation'
 
 /* ==========================================================================
    Anti-abuse shield (per server instance)
@@ -184,6 +185,11 @@ export async function proxy(request: NextRequest) {
   // pages and API handlers still enforce their own server-side authorization.
   const { data: auth } = await supabase.auth.getClaims()
   const signedIn = Boolean(auth?.claims.sub)
+  const managedClient = (auth?.claims.app_metadata as Record<string, unknown> | undefined)?.ecom_managed_brand === true
+  if (managedClient && !clientRequestAllowed(path, request.method)) {
+    if (path.startsWith('/api/') || request.method !== 'GET') return NextResponse.json({ error: 'This account has view-only brand access.' }, { status: 403 })
+    return NextResponse.redirect(new URL('/dashboard', request.url))
+  }
 
   // Pages that strictly require login — dashboard stays open for demo mode
   // (demo shows only fake sample data; real business data always requires login)

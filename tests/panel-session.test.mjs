@@ -18,19 +18,20 @@ function endpoint(user, error = null) {
     '@/lib/supabase/server': { createServerSupabaseClient: async () => ({ auth: { getUser: async () => ({ data: { user }, error }) } }) },
     '@/lib/brand-portal/brand-creation': { canAddBrand: value => value.id === 'verified-founder' && value.email === 'founder@example.test' },
     '@/lib/brand-portal/server': { verifiedEmail: user => user.email_confirmed_at ? user.email : null },
+    '@/lib/brand-portal/panel-account': { resolvePanelAccount: async (_, user) => ({ readOnly: user.app_metadata?.ecom_managed_brand === true, brandName: user.app_metadata?.ecom_managed_brand === true ? 'Test brand' : '' }) },
   }).GET()
 }
 
 test('verified phone session identifies the account without exposing cookies or tokens', async () => {
   const result = await endpoint({id:'verified-founder',email:'founder@example.test',email_confirmed_at:'2026-01-01',user_metadata:{},app_metadata:{},password:'do-not-return'})
-  assert.deepEqual(result.data, { account: { id:'verified-founder', label:'founder@example.test', showAgencyTools:true } })
+  assert.deepEqual(result.data, { account: { id:'verified-founder', label:'founder@example.test', showAgencyTools:true, readOnly:false, brandName:'' } })
   assert.equal(result.headers['Cache-Control'], 'private, no-store, max-age=0')
   assert.equal(result.headers.Vary,'Cookie')
 })
 
 test('brand login label is retained without giving agency tools', async () => {
   const result = await endpoint({id:'client',email:'internal@example.test',email_confirmed_at:'2026-01-01',user_metadata:{brand_login_label:'brand@example.test'},app_metadata:{ecom_managed_brand:true}})
-  assert.deepEqual(result.data, { account:{id:'client',label:'brand@example.test',showAgencyTools:false} })
+  assert.deepEqual(result.data, { account:{id:'client',label:'brand@example.test',showAgencyTools:false, readOnly:true, brandName:'Test brand'} })
 })
 
 test('a temporary service error is not a confirmed logout', async () => {

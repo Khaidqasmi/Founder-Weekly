@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase/server'
 import { validateDateRange } from '@/lib/date-range'
 import { loadDashboardData } from '@/lib/dashboard-data'
+import { resolvePanelAccount } from '@/lib/brand-portal/panel-account'
 
 export async function GET(request: NextRequest) {
   const start = performance.now()
@@ -10,15 +11,9 @@ export async function GET(request: NextRequest) {
   const authMs = performance.now() - start
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: member } = await supabase
-    .from('workspace_members')
-    .select('workspace_id')
-    .eq('user_id', user.id)
-    .single()
-
-  if (!member) return NextResponse.json({ error: 'No workspace found' }, { status: 404 })
-
-  const wsId = member.workspace_id
+  const account = await resolvePanelAccount(supabase, user)
+  if (!account) return NextResponse.json({ error: 'No workspace found' }, { status: 403 })
+  const wsId = account.workspaceId
 
   const url = new URL(request.url)
   const from = url.searchParams.get('from') || ''
@@ -31,7 +26,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const data = await loadDashboardData(supabase, wsId, from, to)
+    const data = await loadDashboardData(account.supabase, wsId, from, to)
+    if (account.readOnly) { data.trial = null; data.actions = [] }
     return NextResponse.json(data, {
       headers: {
         'Cache-Control': 'private, no-store',

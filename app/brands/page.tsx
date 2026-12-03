@@ -6,6 +6,7 @@ import { signOut } from '@/lib/auth/actions'
 import { portalActor, portalContext, type BrandSummary } from '@/lib/brand-portal/server'
 import { permittedBrand } from '@/lib/brand-portal/rules'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { isManagedBrandIdentity } from '@/lib/brand-portal/managed-rules'
 
 const box = 'min-w-0 rounded-xl border border-violet-100 bg-white p-4 sm:p-5'
 const button = 'inline-flex items-center justify-center rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white'
@@ -47,7 +48,9 @@ const columns: Record<string, { key: string; label: string; format?: 'money' | '
 export default async function BrandsPage({ searchParams }: { searchParams: Promise<{ brand?: string; days?: string; view?: string; page?: string }> }) {
   const actor = await portalActor()
   if (!actor) redirect('/login?next=/brands')
+  if (isManagedBrandIdentity(actor.email)) redirect('/dashboard')
   const [ctx, args] = await Promise.all([portalContext(actor), searchParams])
+  if (ctx.isClient) redirect('/dashboard')
   const agencyTeam = ctx.grants.some(grant => grant.role === 'team')
   const canSwitch = Boolean((ctx.agency || agencyTeam) && ctx.brands.length > 1)
   const selected = permittedBrand(args.brand, ctx.brands.map(brand => brand.id))

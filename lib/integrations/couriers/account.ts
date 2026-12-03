@@ -1,15 +1,13 @@
 import 'server-only'
 import { createServerSupabaseClient } from '@/lib/supabase/server'
 import { decryptToken } from '@/lib/crypto'
+import { resolvePanelAccount } from '@/lib/brand-portal/panel-account'
 
 export async function courierAccount() {
   const supabase = await createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
-  const { data: member, error } = await supabase.from('workspace_members')
-    .select('workspace_id').eq('user_id', user.id).single()
-  if (error || !member) return null
-  return { supabase, workspaceId: member.workspace_id }
+  return resolvePanelAccount(supabase, user)
 }
 
 export async function courierCredentials(account: NonNullable<Awaited<ReturnType<typeof courierAccount>>>) {

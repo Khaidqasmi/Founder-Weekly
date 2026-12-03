@@ -56,6 +56,10 @@ test('dashboard authorizes once, resolves membership first, and returns one priv
   const { GET } = load('app/api/dashboard/route.ts', {
     'next/server': { NextResponse: { json: (body, init) => ({ body, init }) } },
     '@/lib/supabase/server': { createServerSupabaseClient: async () => backend },
+    '@/lib/brand-portal/panel-account': { resolvePanelAccount: async (client, user) => {
+      const { data } = await client.from('workspace_members').select('workspace_id').eq('user_id', user.id).single()
+      return { supabase: client, workspaceId: data.workspace_id, readOnly: false }
+    } },
     '@/lib/date-range': { validateDateRange: () => null },
     '@/lib/dashboard-data': { loadDashboardData: async (client, id, from, to) => {
       assert.equal(client, backend)

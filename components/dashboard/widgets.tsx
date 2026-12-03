@@ -511,7 +511,7 @@ export function NotificationBell() {
 /* ProfileBlock — avatar dropdown (or auth pills when logged out)      */
 /* ------------------------------------------------------------------ */
 
-export function ProfileBlock({ email, checked, unavailable, retry }: { email: string | null; checked: boolean; unavailable?: boolean; retry?: () => void }) {
+export function ProfileBlock({ email, checked, unavailable, retry, readOnly = false }: { email: string | null; checked: boolean; unavailable?: boolean; retry?: () => void; readOnly?: boolean }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const close = useCallback(() => setOpen(false), [])
@@ -552,12 +552,13 @@ export function ProfileBlock({ email, checked, unavailable, retry }: { email: st
       {open && (
         <div className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-2xl border border-[#eeeaf9] bg-white py-1.5 shadow-[0_16px_50px_rgba(93,77,190,0.25)]">
           <p className="truncate border-b border-[#f0ecfb] px-4 py-2.5 text-xs font-semibold text-[#8d87b8]">{email}</p>
-          <Link href="/billing" onClick={close} className={menuItem}>
+          {!readOnly && <><Link href="/billing" onClick={close} className={menuItem}>
             <CreditCard className="h-4 w-4 text-[#8b5cf6]" /> Billing
           </Link>
           <Link href="/settings" onClick={close} className={menuItem}>
             <Settings className="h-4 w-4 text-[#8b5cf6]" /> Settings
           </Link>
+          </>}
           <form action={signOut}>
             <button type="submit" className={`${menuItem} border-t border-[#f0ecfb] text-rose-600 hover:text-rose-700`}>
               <LogOut className="h-4 w-4" /> Logout
