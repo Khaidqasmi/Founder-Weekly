@@ -8,7 +8,7 @@ const button = 'min-h-11 rounded-lg border border-border px-3 text-sm font-mediu
 const labels: Record<string, string> = {created:'Created', shipped:'Out for delivery', delivered:'Delivered', failed:'Delivery failed'}
 const statusTime = new Intl.DateTimeFormat('en-PK', {timeZone:'Asia/Karachi', dateStyle:'medium', timeStyle:'short'})
 type Parcel = {tracking_number:string; event_type: string; first_seen_date:string; status_at:string}
-type Feed = {enabled:boolean; parcels:Parcel[]; truncated?:boolean}
+type Feed = {enabled:boolean; parcels:Parcel[]; truncated?:boolean; lastReceivedAt?:string | null}
 
 export function OshiFeed() {
   const [from, setFrom] = useState(() => reportDaysAgo(6))
@@ -17,35 +17,71 @@ export function OshiFeed() {
   const [feed, setFeed] = useState<Feed | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
+  const [rangePending, setRangePending] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
-    const params = new URLSearchParams(query)
-    fetch('/api/couriers/oshi/feed?' + params, { signal: controller.signal, cache: 'no-store' })
-      .then(async response => {
-        const body = await response.json()
+    let running = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let enabled = true
+    async function refresh() {
+      if (running || !enabled || controller.signal.aborted || document.visibilityState === 'hidden') return
+      if (timer) clearTimeout(timer)
+      running = true
+      try {
+        const response = await fetch('/api/couriers/oshi/feed?' + new URLSearchParams(query), {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]), cache: 'no-store',
+        })
+        const body: Feed & {error?:string} = await response.json()
         if (!response.ok) throw new Error(body.error || 'Unable to load Oshi shipments.')
-        if (!controller.signal.aborted) setFeed(body)
-      }).catch(err => { if (!controller.signal.aborted) { setError(err instanceof Error ? err.message : 'Unable to load Oshi shipments.'); setFeed(null) } })
-      .finally(() => { if (!controller.signal.aborted) setBusy(false) })
-    return () => controller.abort()
+        if (!controller.signal.aborted) {
+          enabled = body.enabled
+          setFeed(body)
+          setError('')
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Unable to load Oshi shipments.')
+      } finally {
+        running = false
+        if (!controller.signal.aborted) {
+          setBusy(false)
+          setRangePending(false)
+          if (enabled && document.visibilityState === 'visible') timer = setTimeout(refresh, 15000)
+        }
+      }
+    }
+    function whenVisible() {
+      if (timer) clearTimeout(timer)
+      if (document.visibilityState === 'visible') void refresh()
+    }
+    document.addEventListener('visibilitychange', whenVisible)
+    void refresh()
+    return () => {
+      controller.abort()
+      if (timer) clearTimeout(timer)
+      document.removeEventListener('visibilitychange', whenVisible)
+    }
   }, [query])
   if (feed?.enabled === false) return null
+  const last = feed?.lastReceivedAt ? new Date(feed.lastReceivedAt) : null
   return <Card className="mb-6">
     <CardHeader><CardTitle>Oshi shipments</CardTitle></CardHeader>
     <CardContent className="space-y-3">
-      <p className="text-sm text-muted-foreground">New parcels appear when Oshi sends an event. Filter by the date the panel first received the parcel (Pakistan time).</p>
+      {feed && <p role="status" className="rounded-lg border border-border px-3 py-2 text-sm">
+        {last && !Number.isNaN(last.getTime()) ? <><strong>Oshi event received.</strong> Last event: {statusTime.format(last)} PKT.</> : <><strong>Waiting for the first Oshi event.</strong> Confirm the webhook URL is saved in Oshi, then check again after a new parcel is created.</>}
+      </p>}
+      <p className="text-sm text-muted-foreground">Updates every 15 seconds while this page is open and visible. Dates show when the panel first received each parcel (Pakistan time).</p>
       <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
         event.preventDefault()
-        if (busy) return
+        if (busy || rangePending) return
         const invalid = validateDateRange(from,to)
         if (invalid) { setError(invalid); return }
-        setError(''); setBusy(true); setQuery({from,to})
+        setError(''); setRangePending(true); setQuery({from,to})
       }}>
         <label className="flex flex-col gap-1 text-sm">From<input type="date" required className={button + ' bg-background'} value={from} onChange={event=>setFrom(event.target.value)}/></label>
         <label className="flex flex-col gap-1 text-sm">To<input type="date" required className={button + ' bg-background'} value={to} onChange={event=>setTo(event.target.value)}/></label>
-        <button className={button} disabled={busy}>Show shipments</button>
+        <button className={button} disabled={busy || rangePending}>{rangePending ? 'Checking…' : 'Show shipments'}</button>
       </form>
-      {error && <p role="alert" className="text-sm">{error}</p>}
+      {error && <p role="alert" className="text-sm">Could not refresh Oshi shipments. {feed ? 'Showing the last successful result.' : error}</p>}
       {busy ? <p role="status" className="text-sm">Loading Oshi shipments…</p> : feed && (
         feed.parcels.length === 0 ? <p className="text-sm">No Oshi shipments received in this date range.</p> :
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{feed.parcels.map(parcel => <li key={parcel.tracking_number} className="min-w-0 rounded-lg border border-border p-3 text-sm">

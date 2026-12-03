@@ -17,9 +17,13 @@ export async function GET(request: Request) {
     if (!account) return result({ error: 'Sign in to the brand’s Ecom Panel.' }, 401)
     if (process.env.OSHI_WEBHOOK_ENABLED !== 'true') return result({ enabled: false, parcels: [] })
     const db = createServiceRoleClient()
-    const read = await db.rpc('oshi_parcel_feed', { p_workspace: account.workspaceId, p_from: from, p_to: to })
-    if (read.error) return result({ error: 'Oshi shipment feed is unavailable.' }, 503)
+    const [read, last] = await Promise.all([
+      db.rpc('oshi_parcel_feed', { p_workspace: account.workspaceId, p_from: from, p_to: to }),
+      db.from('oshi_parcel_events').select('received_at').eq('workspace_id', account.workspaceId)
+        .order('received_at', { ascending: false }).limit(1).maybeSingle(),
+    ])
+    if (read.error || last.error) return result({ error: 'Oshi shipment feed is unavailable.' }, 503)
     const records = Array.isArray(read.data) ? read.data : []
-    return result({ enabled: true, parcels: records.slice(0, 100), truncated: records.length > 100 })
+    return result({ enabled: true, parcels: records.slice(0, 100), truncated: records.length > 100, lastReceivedAt: last.data?.received_at ?? null })
   } catch { return result({ error: 'Oshi shipment feed is unavailable.' }, 503) }
 }

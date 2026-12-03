@@ -54,6 +54,14 @@ test('provider event saves only to URL brand, never the body brand; feed only re
   let allow = true
   let archived = false
   const service = {from(table) {
+    if (table === 'oshi_parcel_events') return {
+      select(value){assert.equal(value,'received_at');return this},
+      eq(key,value){assert.equal(key,'workspace_id');assert.equal(value,brand);return this},
+      order(key,options){assert.equal(key,'received_at');assert.equal(options.ascending,false);return this},
+      limit(n){assert.equal(n,1);return this},
+      async maybeSingle(){return {data:stored.length ? {received_at:'2026-12-04T00:00:00.000Z'} : null}},
+      async upsert(row,opts){assert.equal(opts.ignoreDuplicates,true);stored.push(row);return {}},
+    }
     return {
       select(){return this},eq(k,v){filters.push([table,k,v]);return this},
       async maybeSingle(){return table === 'portal_brands' ? {data:{archived_at:archived ? 'old' : null}} : {data:{access_token_encrypted:cipher}}},
@@ -77,6 +85,7 @@ test('provider event saves only to URL brand, never the body brand; feed only re
   assert.equal((await (await feed.GET(read())).json()).enabled,false)
   process.env.OSHI_WEBHOOK_ENABLED = 'true'
   assert.equal((await route.POST(request(),{params:Promise.resolve({workspace:other,key})})).status,404)
+  assert.equal((await (await feed.GET(read())).json()).lastReceivedAt,null)
   archived = true
   assert.equal((await route.POST(request(),params())).status,404)
   archived = false
@@ -86,7 +95,9 @@ test('provider event saves only to URL brand, never the body brand; feed only re
   assert.equal(Object.hasOwn(stored[0],'customer'),false)
   const response = await feed.GET(read())
   assert.equal(response.status,200)
-  assert.equal((await response.json()).parcels[0].tracking_number,'OSH123456')
+  const payload = await response.json()
+  assert.equal(payload.parcels[0].tracking_number,'OSH123456')
+  assert.equal(payload.lastReceivedAt,'2026-12-04T00:00:00.000Z')
   assert.deepEqual(query,{name:'oshi_parcel_feed',args:{p_workspace:brand,p_from:'2026-12-01',p_to:'2026-12-04'}})
   allow = false
   assert.equal((await feed.GET(read())).status,401)

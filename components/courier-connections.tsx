@@ -29,7 +29,7 @@ export function CourierConnections({ brand, status, onSaved }: {
       await saveCourierConnection(id, Object.fromEntries(keys.map(key => [key, String(form.get(key) || '')])), brand)
       onSaved(id)
       setEditing(null)
-      setSuccess(id === 'oshi' ? 'Oshi credentials saved. Use Oshi tracking in Couriers to look up existing parcels.' : 'Courier credentials saved. Refresh the Couriers page to check shipment data.')
+      setSuccess(id === 'oshi' ? 'Oshi credentials saved. Set up or update the webhook to receive new shipments.' : 'Courier credentials saved. Refresh the Couriers page to check shipment data.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save courier credentials.')
     } finally {
@@ -47,14 +47,14 @@ export function CourierConnections({ brand, status, onSaved }: {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-sm font-semibold text-card-foreground">{provider.id === 'trax' ? 'Trax' : provider.name}</p>
-              <p className="text-xs text-muted-foreground">{connected ? (TRACKING_ONLY_COURIERS.has(provider.id) ? 'Credentials saved · tracking by number' : supported ? 'Connected · credentials saved' : 'Credentials saved · shipment sync unavailable') : 'Not connected'}</p>
+              <p className="text-xs text-muted-foreground">{connected ? (TRACKING_ONLY_COURIERS.has(provider.id) ? 'Credentials saved · webhook available' : supported ? 'Connected · credentials saved' : 'Credentials saved · shipment sync unavailable') : 'Not connected'}</p>
             </div>
             {status.canEdit && supported && editing !== provider.id && <button type="button" className={action} disabled={pending}
               onClick={() => { setError(''); setSuccess(''); setEditing(provider.id) }}>
               {connected ? 'Edit credentials' : 'Connect'}
             </button>}
           </div>
-          {TRACKING_ONLY_COURIERS.has(provider.id) && <p className="text-xs text-muted-foreground">Track existing parcels by number. Webhook setup is separate and does not import past parcels.</p>}
+          {TRACKING_ONLY_COURIERS.has(provider.id) && <p className="text-xs text-muted-foreground">Connect the webhook to see new shipments and status updates. Past parcels are not imported.</p>}
           {provider.id === 'oshi' && connected && brand && status.canEdit && editing !== provider.id && <OshiWebhookSetup brand={brand} />}
           {status.canEdit && editing === provider.id && <form className="space-y-3" onSubmit={event => save(event, provider.id, provider.fields.map(f => f.key))}>
             {provider.fields.map(field => <label key={field.key} className="block space-y-1 text-sm font-medium text-foreground">
