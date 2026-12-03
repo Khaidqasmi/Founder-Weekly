@@ -41,6 +41,16 @@ export const DELIVERY_STATUSES: Record<string, { label: string; color: 'green' |
 
 export const COURIER_PROVIDERS: CourierProvider[] = [
   {
+    id: 'oshi',
+    name: 'Oshi Courier',
+    logo: '📦',
+    fields: [
+      { key: 'oshi_client_id', label: 'Client ID', placeholder: 'Client ID issued by Oshi' },
+      { key: 'oshi_api_token', label: 'API Token', placeholder: 'API token issued by Oshi' },
+    ],
+    docsUrl: 'https://documenter.getpostman.com/view/19982916/2sAXxJhaJC',
+  },
+  {
     id: 'trax',
     name: 'Trax (formerly TCS Courier)',
     logo: '📦',
@@ -120,3 +130,9 @@ export const COURIER_PROVIDERS: CourierProvider[] = [
 
 // Only providers with a shipment adapter are offered for new connections.
 export const SHIPPING_DATA_COURIERS = new Set(['trax', 'leopards', 'callcourier', 'postex'])
+
+// Oshi documents lookup by tracking number, but not listing every shipment.
+export const TRACKING_ONLY_COURIERS = new Set(['oshi'])
+export function canConnectCourier(provider: string) {
+  return SHIPPING_DATA_COURIERS.has(provider) || TRACKING_ONLY_COURIERS.has(provider)
+}

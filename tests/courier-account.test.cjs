@@ -143,3 +143,18 @@ test('brand courier controls let admins edit owned brands and clients edit only 
   assert.equal((await route.POST(request(null, 'bad-token'))).status, 403)
   assert.equal((await route.POST(request('owned-brand', 'bad-token'))).status, 403)
 })
+
+test('clients can save both Oshi credentials, encrypted and scoped to their own brand', async () => {
+  const h = harness()
+  h.setRole('client')
+  const route = h.load('app/api/couriers/connections/route.ts')
+  const save = credentials => route.POST(new Request('http://localhost/api/couriers/connections', {
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:'oshi',credentials,workspaceId:'other-brand'}),
+  }))
+  assert.equal((await save({oshi_client_id:'fixture-client'})).status,400)
+  assert.equal((await save({oshi_client_id:'fixture-client',oshi_api_token:'fixture-token'})).status,200)
+  const row=h.rows.get('client-brand:courier_oshi')
+  assert.ok(row.access_token_encrypted.startsWith('enc:v1:'))
+  assert.ok(!row.access_token_encrypted.includes('fixture-token'))
+  assert.deepEqual(await (await route.GET()).json(),{providers:['oshi'],canEdit:true})
+})

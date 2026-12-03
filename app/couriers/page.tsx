@@ -2,6 +2,7 @@
 
 import { usePanelAccess } from '@/components/panel-access'
 import { CourierConnections } from '@/components/courier-connections'
+import { OshiTracking } from '@/components/oshi-tracking'
 
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -13,7 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { KPICard } from '@/components/dashboard/kpi-card'
 import { LoadingSpinner } from '@/components/loading'
-import { COURIER_PROVIDERS, DELIVERY_STATUSES } from '@/lib/integrations/couriers/types'
+import { COURIER_PROVIDERS, DELIVERY_STATUSES, TRACKING_ONLY_COURIERS } from '@/lib/integrations/couriers/types'
 import type { Shipment } from '@/lib/integrations/couriers/types'
 import { fetchAllShipments, fetchAllRemittances, getCourierConnections, getCourierConnectionStatus } from '@/lib/integrations/couriers/client'
 import type { CourierConnectionStatus, Remittance } from '@/lib/integrations/couriers/client'
@@ -350,7 +351,7 @@ export default function CouriersPage() {
   const [errors, setErrors] = useState<string[]>([])
   const [isDemo, setIsDemo] = useState(false)
   const [connectionStatus, setConnectionStatus] = useState<CourierConnectionStatus | null>(null)
-  const connectedCouriers = COURIER_PROVIDERS.filter(p => connectionStatus?.providers.includes(p.id)).map(p => p.id === "trax" ? "Trax" : p.name)
+  const connectedCouriers = COURIER_PROVIDERS.filter(p => connectionStatus?.providers.includes(p.id) && !TRACKING_ONLY_COURIERS.has(p.id)).map(p => p.id === "trax" ? "Trax" : p.name)
   const [showSetup, setShowSetup] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -550,6 +551,8 @@ export default function CouriersPage() {
             </CardContent>
           </Card>
         )}
+
+        {connectionStatus?.providers.includes('oshi') && <OshiTracking />}
 
         {/* KPI Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 mb-6">

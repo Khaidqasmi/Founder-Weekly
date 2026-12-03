@@ -64,6 +64,8 @@ test('client navigation permits reports and courier reads while denying configur
   assert.equal(clientRequestAllowed('/api/couriers/connections', 'POST'), true)
   assert.equal(clientRequestAllowed('/api/integrations', 'POST'), false)
   assert.equal(clientRequestAllowed('/api/couriers/data', 'POST'), false)
+  assert.equal(clientRequestAllowed('/api/couriers/oshi', 'POST'), true)
+  assert.equal(clientRequestAllowed('/api/couriers/oshi', 'DELETE'), false)
   assert.equal(clientRequestAllowed('/api/couriers/connections', 'DELETE'), false)
 })
 

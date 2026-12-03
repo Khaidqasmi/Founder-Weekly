@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { courierAccount } from '@/lib/integrations/couriers/account'
-import { COURIER_PROVIDERS, SHIPPING_DATA_COURIERS } from '@/lib/integrations/couriers/types'
+import { COURIER_PROVIDERS, canConnectCourier } from '@/lib/integrations/couriers/types'
 import { ownedBrand } from '@/lib/brand-portal/managed-server'
 import { encryptToken } from '@/lib/crypto'
 
@@ -43,7 +43,7 @@ async function save(request: Request, disconnect: boolean) {
   }
   const body = await request.json().catch(() => null)
   if (!body || typeof body.provider !== 'string' || !Object.hasOwn(fields, body.provider) ||
-      (account.readOnly && !SHIPPING_DATA_COURIERS.has(body.provider))) {
+      (account.readOnly && !canConnectCourier(body.provider))) {
     return NextResponse.json({ error: 'Choose a supported courier.' }, { status: 400, headers })
   }
   let token = ''
