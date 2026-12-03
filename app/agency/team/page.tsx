@@ -8,8 +8,8 @@ const card = 'space-y-4 rounded-xl border border-violet-100 bg-white p-5 sm:p-6'
 const messages: Record<string, { message: string; error?: true }> = {
   added: { message: 'Team access granted. Share the team sign-in link with this person.' },
   removed: { message: 'Team access removed.' },
-  'invalid-email': { message: 'Enter the staff member’s own sign-in email, not the agency owner or a brand-login alias.', error: true },
-  'brand-email': { message: 'This email is already assigned to a brand client. Use the staff member’s separate email.', error: true },
+  'invalid-email': { message: 'Enter the staff member’s regular sign-in email.', error: true },
+  'brand-email': { message: 'This email already has single-brand access. Use a separate staff email.', error: true },
   'already-added': { message: 'This email already has team access.' },
   'save-error': { message: 'Could not save team access. Try again.', error: true },
   'remove-error': { message: 'Could not remove that team member.', error: true },
@@ -27,7 +27,6 @@ export default async function AgencyTeamPage({ searchParams }: { searchParams: P
   const notice = status && Object.hasOwn(messages, status) ? messages[status] : undefined
   return <main className="mx-auto min-h-[80vh] w-full max-w-5xl space-y-5 px-4 py-7 text-slate-900 sm:px-8">
     <header className="space-y-2">
-      <p className="text-sm font-semibold text-violet-700">{agency.name} · Owner only</p>
       <h1 className="text-3xl font-bold">Team</h1>
       <p className="text-sm text-slate-600">Approve staff who can switch between agency brands and view their data. Team members cannot add, edit, delete, or change integrations.</p>
     </header>
@@ -40,7 +39,7 @@ export default async function AgencyTeamPage({ searchParams }: { searchParams: P
           className="block w-full max-w-lg rounded-lg border border-violet-200 px-3 py-2.5 text-sm" autoCapitalize="none" placeholder="staff@example.com" />
         <PendingSubmit className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Grant view access</PendingSubmit>
       </form>
-      <p className="text-sm text-slate-600">Use the staff member’s regular sign-in email. Do not share or grant access through a brand owner’s login.</p>
+      <p className="text-sm text-slate-600">Use each staff member’s own email for view-only access.</p>
     </section>
     <section className={card}>
       <h2 className="text-lg font-bold">Approved team ({members.length})</h2>
