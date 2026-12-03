@@ -289,6 +289,17 @@ body:has(.panel-purple) {
 .panel-purple :is(input, select, textarea) { color-scheme: dark; border-color: var(--ecom-line); }
 .panel-purple :is(input, textarea)::placeholder { color: #a99abb; opacity: 1; }
 .panel-purple :is(button,a,input,select,textarea,summary):focus-visible { outline: 2px solid #d6bbff; outline-offset: 3px; }
+/* Panel errors stay readable without a colored banner. */
+.panel-purple [role="alert"],
+.panel-purple .panel-plain-notice {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: #fff;
+}
+body:has(.panel-purple) [data-sonner-toast][data-type="error"] {
+  color: #fff;
+}
 .panel-purple .panel-topbar { background: #171027f2; border-color: var(--ecom-line); }
 .panel-purple .ecom-panel-sidebar { background: linear-gradient(168deg,#211638,#151024 80%); border-inline-end: 1px solid var(--ecom-line); }
 .panel-purple .panel-mobile-drawer-inner { background: linear-gradient(168deg,#24173e,#171126 80%); }

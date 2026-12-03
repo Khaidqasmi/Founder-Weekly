@@ -159,7 +159,7 @@ function IntegrationCard({
 
       {!isConnected && !embeddedRedirectUrl && !quickConnect && (
         <div className="px-5 pt-4">
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-800">
+          <div className="panel-plain-notice text-xs">
             Connection is temporarily unavailable. Please contact support.
           </div>
         </div>
@@ -167,7 +167,7 @@ function IntegrationCard({
 
       {!isConnected && embeddedRedirectUrl && (
         <div className="px-5 pt-4 pb-1 space-y-2">
-          <div className="flex items-start gap-2 bg-[#fce7f3] border border-[#f8cfe4] rounded-lg px-3 py-2.5 text-xs text-[#db2777]">
+          <div className="panel-plain-notice flex items-start gap-2 text-xs">
             <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
               Secure sign-in ko complete karne ke liye Ecom Panel ko new tab mein kholein.
@@ -536,14 +536,14 @@ export default function IntegrationsPage() {
           <p className="text-sm text-[#6d64b8] mt-1">
             Har client apne account par Connect dabaye, provider approval de, aur data us ke apne workspace mein sync ho jaye.
           </p>
-          {connectionNotice && <div role="alert" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{connectionNotice}</div>}
+          {connectionNotice && <div role="alert" className="mt-3 text-sm">{connectionNotice}</div>}
           {connectedCount > 0 && (
             <div className="mt-3 inline-flex items-center gap-2 text-xs bg-green-500/10 border border-green-500/25 text-green-600 rounded-full px-3 py-1 font-medium">
               <CheckCircle className="w-3 h-3" /> {connectedCount} integration{connectedCount !== 1 ? 's' : ''} connected
             </div>
           )}
           {!statusLoading && !loggedIn && !isEmbedded && (
-            <div className="mt-3 flex items-center gap-2 bg-[#fce7f3] border border-[#f8cfe4] text-[#db2777] rounded-lg px-4 py-3 text-sm">
+            <div className="panel-plain-notice mt-3 flex items-start gap-2 text-sm">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>
                 You need to{' '}

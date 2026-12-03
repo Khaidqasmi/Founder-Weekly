@@ -164,7 +164,7 @@ function CodReceiptsSection({ couriers }: { couriers: string[] }) {
 
       {/* API Errors */}
       {fetchErrors.length > 0 && (
-        <div className="bg-[#fce7f3] border border-[#f8cfe4] rounded-lg p-3 mb-4 text-xs text-[#db2777]">
+        <div role="alert" className="mb-4 space-y-1 text-xs">
           {fetchErrors.map((e, i) => <p key={i}>{e}</p>)}
         </div>
       )}
@@ -577,9 +577,9 @@ export default function CouriersPage() {
 
         {/* Demo Banner */}
         {isDemo && (
-          <div className="bg-[#fce7f3] border border-[#f8cfe4] rounded-lg p-4 mb-6">
-            <p className="text-sm font-medium text-[#db2777]">Viewing demo shipment data</p>
-            <p className="text-xs text-[#9333ea]/70 mt-0.5">Connect your courier accounts below to see real tracking data.</p>
+          <div className="panel-plain-notice mb-6">
+            <p className="text-sm font-medium">Viewing demo shipment data</p>
+            <p className="mt-0.5 text-xs">Connect your courier accounts below to see real tracking data.</p>
           </div>
         )}
         {!isDemo && connectedCouriers.length > 0 && shipments.length === 0 && !loading && (
@@ -598,8 +598,8 @@ export default function CouriersPage() {
 
         {/* Errors */}
         {errors.length > 0 && (
-          <div className="bg-red-500/10 border border-red-500/25 rounded-lg p-4 mb-6">
-            {errors.map((e, i) => <p key={i} className="text-sm text-red-600">{e}</p>)}
+          <div role="alert" className="mb-6 space-y-1 text-sm">
+            {errors.map((e, i) => <p key={i}>{e}</p>)}
           </div>
         )}
 

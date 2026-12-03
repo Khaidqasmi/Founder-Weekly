@@ -146,8 +146,8 @@ export default function UploadPage() {
             </div>
 
             {errors.length > 0 && (
-              <div className="bg-red-500/10 border border-red-500/25 rounded p-3">
-                {errors.map((e, i) => <p key={i} className="text-sm text-red-600">{e}</p>)}
+              <div role="alert" className="space-y-1 text-sm">
+                {errors.map((e, i) => <p key={i}>{e}</p>)}
               </div>
             )}
 

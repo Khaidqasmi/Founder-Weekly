@@ -293,7 +293,7 @@ export default function MetaPage() {
 
   if (readOnly && isDemo) return <div className="mx-auto max-w-7xl px-4 py-8"><div className="rounded-3xl border border-border bg-card p-6 text-card-foreground">
     <h1 className="text-2xl font-bold">Meta Ads</h1>
-    <p role="status" className="mt-3 text-sm text-muted-foreground">{loading ? 'Loading your ad account…' : error || 'Meta Ads is not connected for this brand yet. Your agency manages this connection.'}</p>
+    <p role={loading ? "status" : "alert"} className="mt-3 text-sm text-muted-foreground">{loading ? 'Loading your ad account…' : error || 'Meta Ads is not connected for this brand yet. Your agency manages this connection.'}</p>
     <button type="button" disabled={loading} onClick={() => fetchData(preset, customRange, true)} className="mt-4 rounded-full bg-violet-700 px-4 py-2 text-sm font-semibold text-white">Refresh</button>
   </div></div>
 
@@ -378,7 +378,7 @@ export default function MetaPage() {
 
         {/* Error */}
         {error && (
-          <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/25 text-red-600 rounded-lg p-3 mb-5 text-sm">
+          <div role="alert" className="mb-5 flex items-start gap-2 text-sm">
             <AlertCircle className="w-4 h-4 shrink-0" /> {error}
           </div>
         )}

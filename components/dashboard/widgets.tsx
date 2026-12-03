@@ -420,7 +420,7 @@ export function SearchBar({
 
 const KIND_STYLE: Record<NotificationKind, { icon: React.ElementType; className: string }> = {
   success: { icon: CheckCircle2, className: 'bg-emerald-50 text-emerald-600' },
-  error: { icon: AlertCircle, className: 'bg-rose-50 text-rose-600' },
+  error: { icon: AlertCircle, className: 'text-white' },
   info: { icon: Info, className: 'bg-[#f4f0fd] text-[#8b5cf6]' },
 }
 

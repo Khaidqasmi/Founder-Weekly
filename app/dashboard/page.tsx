@@ -407,7 +407,7 @@ export default function DashboardPage() {
     <div className="min-h-screen bg-[#f5f3fb] text-[#312b63]">
       <div className="mx-auto max-w-7xl px-4 py-8">
 
-        {loadError && <p role="status" className="mb-4 rounded-xl bg-[#ffe4ef] p-3 text-sm text-[#722244]">Could not refresh. Showing the previous results.</p>}
+        {loadError && <p role="status" className="panel-plain-notice mb-4 text-sm">Could not refresh. Showing the previous results.</p>}
         {/* Demo Banner */}
         {isDemo && (
           <DashboardCard tone="pink" className="mb-6 flex flex-col items-start justify-between gap-3 p-5 sm:flex-row sm:items-center">

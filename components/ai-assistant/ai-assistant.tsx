@@ -144,7 +144,7 @@ export function AIAssistant() {
                 </div>
               )}
               {error && (
-                <div className="mr-auto max-w-[85%] min-w-0 rounded-2xl bg-red-500/15 px-3.5 py-2.5 text-sm text-red-300 break-words [overflow-wrap:anywhere]">
+                <div role="alert" className="mr-auto max-w-[85%] min-w-0 px-3.5 py-2.5 text-sm break-words [overflow-wrap:anywhere]">
                   {error}
                 </div>
               )}

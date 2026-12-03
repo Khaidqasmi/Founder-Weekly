@@ -48,7 +48,7 @@ function AnalyticsHeader({
     <div className="mb-6 rounded-2xl border border-[#e4defa] bg-white p-4 shadow-[0_1px_0_0_rgba(255,255,255,0.04)_inset] sm:p-5">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl">
-          <span className="mb-3 inline-flex rounded-full border border-[#f8cfe4] bg-[#fce7f3] px-3 py-1 text-xs font-medium text-[#db2777]">
+          <span className="mb-3 block text-xs font-medium text-white">
             Performance Command Center
           </span>
           <h1 className="text-3xl font-bold tracking-tight text-[#312b63] sm:text-4xl">Analytics</h1>
@@ -276,7 +276,7 @@ export function ShopifyTab({ tab, setTab }: { tab: Tab; setTab: (tab: Tab) => vo
 
   if (readOnly && isDemo) return <div className="rounded-3xl border border-border bg-card p-6 text-card-foreground">
     <h1 className="text-2xl font-bold">Shopify Analytics</h1>
-    <p role="status" className="mt-3 text-sm text-muted-foreground">{initialLoad ? 'Loading your store data…' : error || 'Shopify data is not available yet. Your agency can check the connection and initial sync.'}</p>
+    <p role={initialLoad ? "status" : "alert"} className="mt-3 text-sm text-muted-foreground">{initialLoad ? 'Loading your store data…' : error || 'Shopify data is not available yet. Your agency can check the connection and initial sync.'}</p>
     {!initialLoad && <button type="button" onClick={() => fetchData(dateFrom, dateTo, true)} className="mt-4 rounded-full bg-violet-700 px-4 py-2 text-sm font-semibold text-white">Try again</button>}
   </div>
 
@@ -297,7 +297,7 @@ export function ShopifyTab({ tab, setTab }: { tab: Tab; setTab: (tab: Tab) => vo
                     <span className="inline-flex items-center rounded-full border border-blue-500/25 bg-blue-500/10 px-2.5 py-1.5 text-xs font-medium text-blue-400 sm:px-3">Live Shopify</span>
                   )}
                   {dataSource === 'estimated' && (
-                    <span className="inline-flex items-center rounded-full border border-[#f8cfe4] bg-[#fce7f3] px-2.5 py-1.5 text-xs font-medium text-[#db2777] sm:px-3">Synced orders</span>
+                    <span className="text-xs font-medium text-white">Synced orders</span>
                   )}
                   <button
                     onClick={() => fetchData(dateFrom, dateTo, true)}
@@ -342,7 +342,7 @@ export function ShopifyTab({ tab, setTab }: { tab: Tab; setTab: (tab: Tab) => vo
                 <span className="inline-flex items-center rounded-full border border-blue-500/25 bg-blue-500/10 px-3 py-1.5 text-xs font-medium text-blue-400">Live Shopify</span>
               )}
               {dataSource === 'estimated' && (
-                <span className="inline-flex items-center rounded-full border border-[#f8cfe4] bg-[#fce7f3] px-3 py-1.5 text-xs font-medium text-[#db2777]">Synced orders</span>
+                <span className="text-xs font-medium text-white">Synced orders</span>
               )}
             </>
           ) : connected === false ? (
@@ -397,14 +397,14 @@ export function ShopifyTab({ tab, setTab }: { tab: Tab; setTab: (tab: Tab) => vo
       </div>
 
       {warning && (
-        <div className="flex items-start gap-2 bg-[#fce7f3] border border-[#f8cfe4] text-[#db2777] rounded-lg p-3 mb-5 text-sm">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#ec4899]" />
+        <div role="status" className="panel-plain-notice mb-5 flex items-start gap-2 text-sm">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{warning}</span>
         </div>
       )}
 
       {error && (
-        <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/25 text-red-600 rounded-lg p-3 mb-5 text-sm">
+        <div role="alert" className="mb-5 flex items-start gap-2 text-sm">
           <AlertCircle className="w-4 h-4 shrink-0" /> {error}
         </div>
       )}
