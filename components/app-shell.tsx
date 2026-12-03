@@ -11,7 +11,6 @@ import {
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { addBrandPath } from '@/lib/brand-portal/rules'
 import { panelChrome } from '@/lib/panel-chrome'
 import { canShowRegisterBrand } from '@/lib/brand-portal/sidebar-visibility'
 import { AIAssistant } from '@/components/ai-assistant/ai-assistant'
@@ -33,7 +32,7 @@ const appLinks = [
   { href: '/billing', label: 'Billing', icon: CreditCard, authOnly: true },
 ]
 
-const registerBrandLink = { href: addBrandPath, label: 'Register Brand', icon: Building2, authOnly: true }
+const brandsLink = { href: '/agency', label: 'Brands', icon: Building2, authOnly: true }
 /** Tooltip shown next to icon-only sidebar items when collapsed. */
 function SideTooltip({ label }: { label: string }) {
   return (
@@ -57,7 +56,7 @@ function NavLinks({
   return (
     <div className="space-y-1">
       {links.map((item) => {
-        const active = pathname === item.href || (item.href === addBrandPath && pathname.startsWith('/agency/brands/'))
+        const active = pathname === item.href || (item.href === '/agency' && pathname.startsWith('/agency/'))
         return (
           <Link prefetch={false}
             key={item.href}
@@ -200,7 +199,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const visibleLinks = showRegisterBrand && isLoggedIn
-    ? [appLinks[0], registerBrandLink, ...appLinks.slice(1)]
+    ? [appLinks[0], brandsLink, ...appLinks.slice(1)]
     : isLoggedIn || !checked ? appLinks : appLinks.filter((l) => !l.authOnly)
 
   // A manually collapsed sidebar temporarily expands as an overlay on hover;

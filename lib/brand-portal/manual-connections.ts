@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { encryptToken } from '@/lib/crypto'
 import { SHOPIFY_API_VERSION } from '@/lib/integrations/shopify/graphql'
-import { currentBrandOperator } from './managed-server'
+import { currentBrandOperator, ownedBrand } from './managed-server'
 
 const shopDomain = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.myshopify\.com$/
 const keyFormat = /^[A-Za-z0-9._-]{16,2048}$/
@@ -13,6 +13,19 @@ export async function saveBrandConnection(
 ) {
   const operator = await currentBrandOperator()
   if (!operator) return { error: 'Sign in using this brand’s Operator account.' }
+  return saveVerifiedConnection(operator, provider, form)
+}
+
+export async function saveAgencyBrandConnection(
+  brand: string, provider: 'shopify' | 'meta', _: { error?: string; success?: string }, form: FormData,
+) {
+  return saveVerifiedConnection(await ownedBrand(brand), provider, form)
+}
+
+async function saveVerifiedConnection(
+  operator: NonNullable<Awaited<ReturnType<typeof currentBrandOperator>>>,
+  provider: 'shopify' | 'meta', form: FormData,
+) {
   if (provider !== 'shopify' && provider !== 'meta') return { error: 'Unsupported provider.' }
   const raw = String(form.get('account') || '').trim().toLowerCase()
   const key = String(form.get('credential') || '').trim()
@@ -71,7 +84,9 @@ export async function saveBrandConnection(
     if (error) return { error: 'The provider verified the credentials, but the connection could not be saved.' }
     if (!data) return { error: 'This brand already has another account’s history for this provider, or the operator access changed. Nothing was replaced.' }
     revalidatePath('/brand-connections')
-    return { success: 'Connection verified and saved. Open Integrations and run Sync now to import your data.' }
+    revalidatePath('/agency/brands/' + operator.workspace.id)
+    revalidatePath('/agency')
+    return { success: 'Connection verified and saved. Select Sync now to import data.' }
   } catch {
     return { error: 'Could not reach the provider or save the connection. No credentials were shown or copied back.' }
   }

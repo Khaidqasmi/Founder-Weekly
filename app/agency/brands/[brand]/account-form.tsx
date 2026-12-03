@@ -12,12 +12,6 @@ export function BrandAccountForm({ brand, account }: { brand: string; account?: 
   return <form action={submit} className="space-y-3">
     {!account && <>
       <label className="block text-sm font-medium">Login email<input name="email" type="email" maxLength={254} className={input} autoComplete="off" required /></label>
-      <label className="block text-sm font-medium">Access
-        <select name="role" className={input} defaultValue="viewer">
-          <option value="viewer">Client viewer: this brand’s dashboard only</option>
-          <option value="operator">Brand operator: data and integrations for this brand</option>
-        </select>
-      </label>
     </>}
     <label className="block text-sm font-medium">{account ? 'New password' : 'Password you will provide'}
       <input name="password" type={show ? 'text' : 'password'} className={input} autoComplete="new-password" minLength={12} maxLength={72} required />
@@ -26,6 +20,6 @@ export function BrandAccountForm({ brand, account }: { brand: string; account?: 
     <p className="text-xs text-slate-600">At least 12 characters. The password is not shown again after saving.</p>
     {state.error && <p role="alert" className="text-sm text-red-700">{state.error}</p>}
     {state.success && <p role="status" className="text-sm text-emerald-800">{state.success}</p>}
-    <button type="submit" className={button} disabled={pending}>{pending ? 'Saving…' : account ? 'Save new password' : 'Create brand login'}</button>
+    <button type="submit" className={button} disabled={pending}>{pending ? 'Saving…' : account ? 'Save new password' : 'Create owner login'}</button>
   </form>
 }

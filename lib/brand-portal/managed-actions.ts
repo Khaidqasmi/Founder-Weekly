@@ -14,9 +14,9 @@ export async function createManagedBrandLogin(brand: string, _: BrandAccountResu
   const { db, agency, actor, workspace } = await ownedBrand(brand)
   const email = normalizeEmail(String(form.get('email') || ''))
   const password = String(form.get('password') || '')
-  const role = form.get('role')
-  if (!validEmail(email) || isManagedBrandIdentity(email) || (role !== 'operator' && role !== 'viewer')) {
-    return { error: 'Enter a valid login email and choose the account role.' }
+  const role = 'viewer'
+  if (!validEmail(email) || isManagedBrandIdentity(email)) {
+    return { error: 'Enter a valid login email.' }
   }
   if (!validBrandPassword(password)) return { error: 'Use a password of at least 12 characters and at most 72 bytes.' }
   const duplicate = await db.from('portal_managed_logins').select('id').eq('workspace_id', workspace.id).eq('login_email', email).maybeSingle()
@@ -47,7 +47,7 @@ export async function createManagedBrandLogin(brand: string, _: BrandAccountResu
     }
   }
   revalidatePath('/agency/brands/' + brand)
-  return { success: 'Brand login created. Only share viewer credentials with clients.' }
+  return { success: 'Owner login created. Share this brand’s link, email and password with its owner.' }
 }
 
 export async function updateManagedBrandPassword(brand: string, id: string, _: BrandAccountResult, form: FormData): Promise<BrandAccountResult> {
@@ -94,5 +94,5 @@ export async function setManagedBrandLoginActive(brand: string, id: string, acti
     p_owner: actor.id, p_agency: agency.id, p_workspace: workspace.id, p_login: id, p_enable: active,
   })
   revalidatePath('/agency/brands/' + brand)
-  redirect('/agency/brands/' + brand + (error ? '?status=error' : active ? '?status=enabled' : '?status=disabled'))
+  redirect('/agency/brands/' + brand + (error ? '?section=login&status=error' : active ? '?section=login&status=enabled' : '?section=login&status=disabled'))
 }

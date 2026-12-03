@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { createServerSupabaseClient, createServiceRoleClient } from '@/lib/supabase/server'
 import { portalActor } from './server'
 import { addBrandPath, requireBrandCreator } from './brand-creation'
+import { ownedBrand } from './managed-server'
 import { isManagedBrandIdentity } from './managed-rules'
 import { normalizeEmail, panelOrigin, parseAccessEmails, uuid, validEmail } from './rules'
 
@@ -66,6 +67,20 @@ export async function linkOwnedBrand(form: FormData) {
   const { error } = await db.from('portal_brands').insert({ agency_id: agency.id, workspace_id: ws.id })
   if (error) brandError(error.code === '23505' ? 'That workspace is already linked to an agency.' : 'Workspace could not be linked.')
   finishBrandSetup(ws.id)
+}
+
+export async function renameAgencyBrand(brand: string, form: FormData) {
+  const { db, actor, workspace } = await ownedBrand(brand)
+  const name = String(form.get('name') || '').trim()
+  const path = '/agency/brands/' + workspace.id
+  if (name.length < 2 || name.length > 90) redirect(path + '?status=invalid-name')
+  const { data, error } = await db.from('workspaces').update({ business_name: name })
+    .eq('id', workspace.id).eq('owner_id', actor.id).select('id').maybeSingle()
+  if (error || !data) redirect(path + '?status=rename-error')
+  revalidatePath('/agency')
+  revalidatePath(path)
+  revalidatePath('/brands')
+  redirect(path + '?status=renamed')
 }
 
 export async function grantAccess(form: FormData) {

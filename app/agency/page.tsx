@@ -5,7 +5,8 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { portalActor } from '@/lib/brand-portal/server'
 import { createAgency, grantAccess, revokeAccess } from '@/lib/brand-portal/actions'
 import { isManagedBrandIdentity } from '@/lib/brand-portal/managed-rules'
-import { panelOrigin } from '@/lib/brand-portal/rules'
+import { addBrandPath, panelOrigin } from '@/lib/brand-portal/rules'
+import { canAddBrand } from '@/lib/brand-portal/brand-creation'
 
 const input = 'w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm text-slate-900'
 const primary = 'rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-800'
@@ -41,9 +42,9 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
   return (
     <main className="mx-auto min-h-[80vh] w-full max-w-6xl space-y-6 px-4 py-8 text-slate-900 sm:px-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <div><p className="text-sm font-semibold text-violet-700">Ecom Panel</p><h1 className="text-3xl font-bold">Agency access</h1>
-          <p className="mt-1 text-sm text-slate-600">{agency?.name || 'Set up your agency to manage brand access.'}</p></div>
-        <Link prefetch={false} className={primary} href="/brands">Open Brand Dashboard</Link>
+        <div><p className="text-sm font-semibold text-violet-700">Ecom Panel</p><h1 className="text-3xl font-bold">Brands</h1>
+          <p className="mt-1 text-sm text-slate-600">{agency ? 'Manage saved brands, integrations and owner logins in one place.' : 'Set up your agency to manage brand access.'}</p></div>
+        {agency && canAddBrand(actor) && <Link prefetch={false} className={primary} href={addBrandPath}>+ Add brand</Link>}
       </header>
       {params.ok && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{params.ok}</p>}
       {params.error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{params.error}</p>}
@@ -54,16 +55,21 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
           <PendingSubmit className={primary} type="submit">Create agency</PendingSubmit>
         </form>
       ) : <>
-        <section className="grid gap-4 md:grid-cols-2">
-          <article className={card}>
-            <h2 className="text-lg font-bold">Brands</h2>
-            {brands.length ? <ul className="space-y-2">
-              {brands.map(b => <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-100 px-3 py-2 text-sm">
-                <span className="font-medium">{b.business_name}</span>
-                <Link prefetch={false} className="font-semibold text-violet-800 underline" href={'/agency/brands/' + b.id}>Onboard brand</Link>
-              </li>)}
-            </ul> : <p className="text-sm text-slate-600">No brands linked yet.</p>}
-          </article>
+        <section aria-label="Saved brands" className="space-y-3">
+          <h2 className="text-lg font-bold">Saved brands <span className="text-sm font-normal text-slate-500">({brands.length})</span></h2>
+          {brands.length ? <ul className="grid gap-3 lg:grid-cols-2">
+            {brands.map(brand => <li key={brand.id} className="rounded-xl border border-violet-100 bg-white p-5">
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="min-w-0 break-words text-lg font-bold">{brand.business_name}</h3>
+                <Link prefetch={false} className="shrink-0 rounded-lg bg-violet-100 px-3 py-1.5 text-sm font-semibold text-violet-900" aria-label={'Edit ' + brand.business_name} href={'/agency/brands/' + brand.id}>Edit</Link>
+              </div>
+              <Link prefetch={false} className="mt-3 inline-block text-sm font-semibold text-violet-800 underline" href={'/brands?brand=' + brand.id}>View dashboard</Link>
+            </li>)}
+          </ul> : <p className="rounded-xl border border-violet-100 bg-white p-5 text-sm text-slate-600">No brands yet. Use Add brand to create one or link a workspace you already have.</p>}
+        </section>
+        <details className={card}>
+          <summary className="cursor-pointer text-sm font-semibold text-violet-900">Agency team and existing access</summary>
+          <div className="grid gap-4 md:grid-cols-2">
           <article className={card}>
             <h2 className="text-lg font-bold">Account setup link</h2>
             <p className="text-sm text-slate-600">Add an email below, then share this setup link. New users create their password and verify their own email. Existing users sign in with their assigned email.</p>
@@ -90,8 +96,8 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
             </select>
             <PendingSubmit className={primary + ' disabled:opacity-40'} type="submit" disabled={!brands.length}>Give client access</PendingSubmit>
           </form>
-        </section>
-        <section className={card}>
+          </div>
+        <section className="space-y-3 border-t border-violet-100 pt-4">
           <h2 className="text-lg font-bold">Access list</h2>
           {!grants.length && <p className="text-sm text-slate-600">No staff or client access added yet.</p>}
           <ul className="divide-y divide-violet-100">
@@ -104,6 +110,7 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
             </li>)}
           </ul>
         </section>
+        </details>
       </>}
     </main>
   )
