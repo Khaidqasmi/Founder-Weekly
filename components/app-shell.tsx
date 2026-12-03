@@ -7,7 +7,7 @@ import { SiteHeader } from '@/components/site-header'
 import { SearchBar, NotificationBell, ProfileBlock } from '@/components/dashboard/widgets'
 import {
   BarChart3, FileText, Upload, ListChecks, Settings, CreditCard, Plug,
-  Menu, X, Truck, Clock, TrendingUp, PanelLeftClose, PanelLeftOpen, Building2,
+  Menu, X, Truck, Clock, TrendingUp, PanelLeftClose, PanelLeftOpen, Building2, Users,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -33,6 +33,7 @@ const appLinks = [
 ]
 
 const brandsLink = { href: '/agency', label: 'Brands', icon: Building2, authOnly: true }
+const teamLink = { href: '/agency/team', label: 'Team', icon: Users, authOnly: true }
 /** Tooltip shown next to icon-only sidebar items when collapsed. */
 function SideTooltip({ label }: { label: string }) {
   return (
@@ -56,7 +57,7 @@ function NavLinks({
   return (
     <div className="space-y-1">
       {links.map((item) => {
-        const active = pathname === item.href || (item.href === '/agency' && pathname.startsWith('/agency/'))
+        const active = pathname === item.href || (item.href === '/agency' && pathname.startsWith('/agency/brands'))
         return (
           <Link prefetch={false}
             key={item.href}
@@ -199,7 +200,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const visibleLinks = showRegisterBrand && isLoggedIn
-    ? [appLinks[0], brandsLink, ...appLinks.slice(1)]
+    ? [appLinks[0], brandsLink, teamLink, ...appLinks.slice(1)]
     : isLoggedIn || !checked ? appLinks : appLinks.filter((l) => !l.authOnly)
 
   // A manually collapsed sidebar temporarily expands as an overlay on hover;

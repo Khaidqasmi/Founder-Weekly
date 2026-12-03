@@ -74,8 +74,8 @@ export async function signInToBrand(brand: string, _: BrandAccountResult, form: 
   if (!uuid.test(brand) || !validEmail(label) || !password || new TextEncoder().encode(password).length > 72) return invalid
 
   const db = createServiceRoleClient()
-  const { data, error } = await db.from('portal_managed_logins').select('auth_alias,auth_user_id,access_role')
-    .eq('workspace_id', brand).eq('login_email', label).is('disabled_at', null).maybeSingle()
+  const { data, error } = await db.from('portal_managed_logins').select('auth_alias,auth_user_id,access_role,portal_brands!inner(archived_at)')
+    .eq('workspace_id', brand).eq('login_email', label).is('disabled_at', null).is('portal_brands.archived_at', null).maybeSingle()
   if (error || !data || !isManagedBrandIdentity(data.auth_alias)) return invalid
   const auth = await createServerSupabaseClient()
   const result = await auth.auth.signInWithPassword({ email: data.auth_alias, password })

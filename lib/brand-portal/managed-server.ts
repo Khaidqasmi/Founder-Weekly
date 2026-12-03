@@ -12,7 +12,7 @@ export async function ownedBrand(id: string) {
   const db = createServiceRoleClient()
   const [agency, link, workspace] = await Promise.all([
     db.from('portal_agencies').select('id,name').eq('owner_id', actor.id).maybeSingle(),
-    db.from('portal_brands').select('agency_id').eq('workspace_id', id).maybeSingle(),
+    db.from('portal_brands').select('agency_id').eq('workspace_id', id).is('archived_at', null).maybeSingle(),
     db.from('workspaces').select('id,business_name').eq('owner_id', actor.id).eq('id', id).maybeSingle(),
   ])
   if (agency.error || link.error || workspace.error || !agency.data || !workspace.data || link.data?.agency_id !== agency.data.id) notFound()

@@ -47,6 +47,8 @@ export default async function BrandsPage({ searchParams }: { searchParams: Promi
   const actor = await portalActor()
   if (!actor) redirect('/login?next=/brands')
   const [ctx, args] = await Promise.all([portalContext(actor), searchParams])
+  const agencyTeam = ctx.grants.some(grant => grant.role === 'team')
+  const canSwitch = Boolean((ctx.agency || agencyTeam) && ctx.brands.length > 1)
   const selected = permittedBrand(args.brand, ctx.brands.map(brand => brand.id))
   const currentBrand = ctx.brands.find(brand => brand.id === selected)
   const days = ['0', '7', '30', '90'].includes(args.days || '') ? Number(args.days) : 30
@@ -81,7 +83,7 @@ export default async function BrandsPage({ searchParams }: { searchParams: Promi
   return <main className="mx-auto min-h-[80vh] w-full max-w-6xl space-y-5 px-4 py-7 text-slate-900 sm:px-8">
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1">
-        <p className="text-sm font-semibold text-violet-700">{ctx.isClient ? 'Brand owner dashboard' : 'Agency brand dashboard'}</p>
+        <p className="text-sm font-semibold text-violet-700">{ctx.isClient ? 'Brand owner dashboard' : ctx.agency ? 'Agency brand dashboard' : 'Agency team · View only'}</p>
         <h1 className="break-words text-3xl font-bold">{available ? currentBrand?.business_name : 'Brand dashboard'}</h1>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -89,9 +91,9 @@ export default async function BrandsPage({ searchParams }: { searchParams: Promi
         <form action={signOut}><PendingSubmit className={secondary}>Log out</PendingSubmit></form>
       </div>
     </header>
-    {(available || ctx.brands.length > 1) && <form method="get" action="/brands" className={box + ' flex flex-wrap items-end gap-3'}>
+    {(available || canSwitch) && <form method="get" action="/brands" className={box + ' flex flex-wrap items-end gap-3'}>
       <input type="hidden" name="view" value={view} />
-      {ctx.brands.length > 1 ? <label className="space-y-1 text-sm font-medium">Switch brand
+      {canSwitch ? <label className="space-y-1 text-sm font-medium">Switch brand
         <select name="brand" defaultValue={selected || ''} className="block w-full max-w-full rounded-lg border border-violet-200 bg-white p-2">
           <option value="" disabled>Choose brand</option>
           {ctx.brands.map(brand => <option key={brand.id} value={brand.id}>{brand.business_name}</option>)}

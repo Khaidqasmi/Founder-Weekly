@@ -33,10 +33,15 @@ export async function portalContext(actor: { id: string; email: string }) {
   const grants = (invited.data || []) as Pick<Grant, 'id' | 'agency_id' | 'workspace_id' | 'role'>[]
   const wholeAgencies = [...new Set([...grants.filter(g => g.role === 'team').map(g => g.agency_id), ...(agency ? [agency.id] : [])])]
   const clientIds = grants.filter(g => g.role === 'client' && g.workspace_id).map(g => g.workspace_id as string)
-  const ids = new Set(clientIds)
+  const ids = new Set<string>()
   if (wholeAgencies.length) {
-    const links = await db.from('portal_brands').select('workspace_id').in('agency_id', wholeAgencies)
+    const links = await db.from('portal_brands').select('workspace_id').in('agency_id', wholeAgencies).is('archived_at', null)
     if (links.error) throw new Error('Could not list agency brands')
+    for (const link of links.data || []) ids.add(link.workspace_id)
+  }
+  if (clientIds.length) {
+    const links = await db.from('portal_brands').select('workspace_id').in('workspace_id', clientIds).is('archived_at', null)
+    if (links.error) throw new Error('Could not list assigned brands')
     for (const link of links.data || []) ids.add(link.workspace_id)
   }
   let brands: Brand[] = []

@@ -7,7 +7,7 @@ import { portalActor } from './server'
 import { addBrandPath, requireBrandCreator } from './brand-creation'
 import { ownedBrand } from './managed-server'
 import { isManagedBrandIdentity } from './managed-rules'
-import { normalizeEmail, panelOrigin, parseAccessEmails, uuid, validEmail } from './rules'
+import { normalizeEmail, panelOrigin, uuid, validEmail } from './rules'
 
 function notice(message: string, type: 'ok' | 'error' = 'error'): never {
   redirect('/agency?' + new URLSearchParams({ [type]: message }).toString())
@@ -81,40 +81,6 @@ export async function renameAgencyBrand(brand: string, form: FormData) {
   revalidatePath(path)
   revalidatePath('/brands')
   redirect(path + '?status=renamed')
-}
-
-export async function grantAccess(form: FormData) {
-  const { db, actor, agency } = await owner()
-  const role = form.get('role')
-  if (role !== 'team' && role !== 'client') notice('Choose team or client access.')
-  const emails = parseAccessEmails(String(form.get('emails') || '').slice(0, 15000))
-  if (!emails.length || emails.length > 50 || emails.some(e => !validEmail(e) || isManagedBrandIdentity(e) || e === actor.email)) {
-    notice('Enter up to 50 valid emails other than the agency owner.')
-  }
-  if (role === 'client' && emails.length !== 1) notice('Enter one client email at a time.')
-  const workspace = role === 'client' ? String(form.get('workspace') || '') : null
-  if (workspace) {
-    if (!uuid.test(workspace)) notice('Choose a brand.')
-    const { data, error } = await db.from('portal_brands').select('workspace_id').eq('agency_id', agency.id).eq('workspace_id', workspace).maybeSingle()
-    if (error || !data) notice('That brand is not in your agency.')
-  } else if (role === 'client') {
-    notice('Choose one brand for this client.')
-  }
-  const rows = emails.map(email => ({ email, role, agency_id: agency.id, workspace_id: workspace }))
-  const { error } = await db.from('portal_grants').insert(rows)
-  if (error) notice(error.code === '23505' ? 'An email already has access. Remove the old entry before changing its role.' : 'Access could not be assigned.')
-  revalidatePath('/agency')
-  notice('Access saved. Share the setup link with the assigned recipients.', 'ok')
-}
-
-export async function revokeAccess(form: FormData) {
-  const { db, agency } = await owner()
-  const id = String(form.get('grant') || '')
-  if (!uuid.test(id)) notice('Choose an access entry.')
-  const { error } = await db.from('portal_grants').delete().eq('agency_id', agency.id).eq('id', id)
-  if (error) notice('Access could not be removed.')
-  revalidatePath('/agency')
-  notice('Access removed.', 'ok')
 }
 
 export async function joinBrandPortal(_: { submitted?: boolean; error?: string }, form: FormData) {

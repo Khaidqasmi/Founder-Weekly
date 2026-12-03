@@ -110,16 +110,13 @@ export async function signIn(formData: FormData) {
   const next = formData.get('next')
   // Only permit known internal destinations, never arbitrary redirects.
   const address = verifiedEmail(data.user)
-  if (!next && data.user && address) {
+  if (data.user && address) {
     const portal = await portalContext({ id: data.user.id, email: address }).catch(() => null)
-    if (portal && !portal.agency && portal.grants.length > 0) {
-      if (portal.isClient) redirect('/brands')
-
-      // New team-only accounts land in the brand portal, but accounts with
-      // an existing workspace keep their original dashboard entry point.
-      const membership = await supabase
-        .from('workspace_members').select('workspace_id').eq('user_id', data.user.id).limit(1)
-      if (!membership.error && membership.data?.length === 0) redirect('/brands')
+    if (portal && !portal.agency) {
+      // Staff use one login for the read-only brand switcher. An admin-looking
+      // return path does not change the role or expose management controls.
+      if (portal.grants.some(grant => grant.role === 'team')) redirect('/brands')
+      if (!next && portal.isClient) redirect('/brands')
     }
   }
   redirect(safeReturnPath(next))
