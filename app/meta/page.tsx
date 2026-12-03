@@ -11,7 +11,6 @@ import { Badge } from '@/components/ui/badge'
 import { LoadingSpinner } from '@/components/loading'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { RefreshCw, AlertCircle, Target, Image, LayoutGrid, ChevronDown, ChevronRight, ExternalLink, Zap, PlayCircle } from 'lucide-react'
-import { toast } from 'sonner'
 import { notify } from '@/lib/notifications'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -47,7 +46,7 @@ interface Ad {
   insights: Insights
 }
 
-interface MetaData { adAccountId: string; totalInsights: Insights; campaigns: Campaign[]; adsets: AdSet[]; ads: Ad[] }
+interface MetaData { adAccountId: string; totalInsights: Insights; campaigns: Campaign[]; adsets: AdSet[]; ads: Ad[]; source?: 'live' | 'synced'; lastSync?: string; notice?: string }
 
 // ─── Demo data ────────────────────────────────────────────────────────────────
 
@@ -150,9 +149,27 @@ function EmptyRangeState({ title, body }: { title: string; body: string }) {
   )
 }
 
-function CreativePreview({ ad }: { ad: Ad }) {
+function CreativePreview({ ad, allowLoad }: { ad: Ad; allowLoad: boolean }) {
+  const [loaded, setLoaded] = useState<Ad['creative']>()
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+  async function loadPreview() {
+    setPending(true)
+    setFailed(false)
+    try {
+      const response = await fetch('/api/meta/data?' + new URLSearchParams({ creative: ad.id }),
+        { cache: 'no-store', signal: AbortSignal.timeout(13000) })
+      const result = await response.json()
+      if (!response.ok || !result.creative) throw Error('Unavailable')
+      setLoaded(result.creative)
+    } catch {
+      setFailed(true)
+    } finally {
+      setPending(false)
+    }
+  }
   const [videoFailed, setVideoFailed] = useState(false)
-  const media = ad.creative
+  const media = loaded ?? ad.creative
   const isVideo = media.mediaType === 'video'
   const imageSource = media.imageSourceUrl || media.imageUrl
   const poster = isVideo ? (media.thumbnailUrl || imageSource) : (imageSource || media.thumbnailUrl)
@@ -169,7 +186,7 @@ function CreativePreview({ ad }: { ad: Ad }) {
         <video
           className="w-full h-full object-contain bg-black"
           controls
-          preload="auto"
+          preload="metadata"
           onError={() => setVideoFailed(true)}
         >
           <source src={media.videoSourceUrl} onError={() => setVideoFailed(true)} />
@@ -192,6 +209,11 @@ function CreativePreview({ ad }: { ad: Ad }) {
             {isVideo ? <PlayCircle className="w-6 h-6 text-[#312b63]" /> : <Image className="w-6 h-6 text-[#312b63]" />}
           </div>
           {media.title && <p className="text-xs font-semibold text-[#4a4477] line-clamp-1">{media.title}</p>}
+          {allowLoad && !loaded && <button type="button" onClick={loadPreview} disabled={pending}
+            aria-label={`Load preview for ${ad.name}`} className="mt-2 min-h-11 rounded-lg border border-border px-3 text-sm font-semibold text-foreground disabled:opacity-50">
+            {pending ? 'Loading preview…' : failed ? 'Retry preview' : 'Load preview'}
+          </button>}
+          {failed && <p role="status" className="mt-1 text-xs text-muted-foreground">Preview unavailable. Ad metrics are unchanged.</p>}
         </div>
       )}
 
@@ -205,9 +227,9 @@ function CreativePreview({ ad }: { ad: Ad }) {
       )}
 
       <div className="absolute top-2 right-2">{statusBadge(ad.status)}</div>
-      <div className="absolute top-2 left-2 rounded-full bg-black/70 border border-[#e4defa] px-2 py-1 text-[11px] font-semibold text-[#312b63]">
+      {(isVideo || poster) && <div className="absolute top-2 left-2 rounded-full bg-black/70 px-2 py-1 text-[11px] font-semibold text-white">
         {isVideo ? 'Video' : 'Image'}
-      </div>
+      </div>}
       {isVideo && !canUseVideoFile && previewUrl && (
         <a
           href={previewUrl}
@@ -225,7 +247,8 @@ function CreativePreview({ ad }: { ad: Ad }) {
 export default function MetaPage() {
   const { readOnly } = usePanelAccess()
   const [data, setData] = useState<MetaData>(DEMO)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [hasResult, setHasResult] = useState(false)
   const [isDemo, setIsDemo] = useState(true)
   const [error, setError] = useState('')
   const [preset, setPreset] = useState('last_30d')
@@ -235,7 +258,7 @@ export default function MetaPage() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PAUSED'>('ALL')
   const fetchSequence = useRef(0)
   const metaRangeCache = useRef(new Map<string, { data: MetaData; ts: number }>()).current
-  const metaInflight = useRef(new Map<string, Promise<{ ok: boolean; data: any }>>()).current
+  const metaInflight = useRef(new Map<string, Promise<{ ok: boolean; data: any; status: number }>>()).current
 
   async function fetchData(p = preset, range = customRange, force = false) {
     const sequence = ++fetchSequence.current
@@ -245,11 +268,13 @@ export default function MetaPage() {
 
     if (cached) {
       setData(cached.data)
+      setHasResult(true)
       setIsDemo(false)
       if (!force && Date.now() - cached.ts < META_CACHE_TTL_MS) { setLoading(false); return }
     }
 
-    setLoading(!cached)
+    setLoading(true)
+    if (!cached) setHasResult(false)
     try {
       const params = new URLSearchParams({ preset: p })
       if (p === 'custom') {
@@ -260,22 +285,24 @@ export default function MetaPage() {
       }
 
       const res = await singleFlight(metaInflight, cacheKey, async () => {
-        const response = await fetch('/api/meta/data?' + params, { cache: 'no-store' })
-        return { ok: response.ok, data: await response.json() }
+        const response = await fetch('/api/meta/data?' + params, { cache: 'no-store', signal: AbortSignal.timeout(24000) })
+        return { ok: response.ok, data: await response.json().catch(() => null), status: response.status }
       })
       if (sequence !== fetchSequence.current) return
       if (!res.ok) {
-        if (res.data.demo) { setIsDemo(true); setData(DEMO) }
-        else throw new Error(res.data.error || 'Failed to fetch Meta data')
+        if (res.status === 401) { setIsDemo(true); setHasResult(true); setData(DEMO) }
+        else throw new Error(res.data?.error || 'Meta Ads could not refresh. Try again.')
       } else {
         const d = res.data
+        if (!d?.totalInsights || !Array.isArray(d.campaigns) || !Array.isArray(d.adsets) || !Array.isArray(d.ads)) throw new Error('Meta Ads could not refresh. Try again.')
         metaRangeCache.set(cacheKey, { data: d, ts: Date.now() })
-        setData(d); setIsDemo(false)
+        setData(d); setIsDemo(false); setHasResult(true)
       }
     } catch (e: any) {
       if (sequence === fetchSequence.current) {
-        setError(e.message)
-        notify({ kind: 'error', title: 'Meta data refresh failed', message: e.message })
+        const message = e.name === 'TimeoutError' ? 'Meta took too long to respond. Try a shorter date range or refresh.' : e.message
+        setError(message)
+        notify({ kind: 'error', title: 'Meta data refresh failed', message })
       }
     }
     if (sequence === fetchSequence.current) setLoading(false)
@@ -286,12 +313,13 @@ export default function MetaPage() {
     return () => { fetchSequence.current++ }
   }, [])
 
-  const filteredCampaigns = data.campaigns.filter(c => statusFilter === 'ALL' || c.status === statusFilter)
-  const filteredAds = data.ads.filter(a => statusFilter === 'ALL' || a.status === statusFilter)
+  const activeStatus = data.source === 'synced' ? 'ALL' : statusFilter
+  const filteredCampaigns = data.campaigns.filter(c => activeStatus === 'ALL' || c.status === activeStatus)
+  const filteredAds = data.ads.filter(a => activeStatus === 'ALL' || a.status === activeStatus)
 
   const ti = data.totalInsights
 
-  if (readOnly && isDemo) return <div className="mx-auto max-w-7xl px-4 py-8"><div className="rounded-3xl border border-border bg-card p-6 text-card-foreground">
+  if (readOnly && isDemo && hasResult) return <div className="mx-auto max-w-7xl px-4 py-8"><div className="rounded-3xl border border-border bg-card p-6 text-card-foreground">
     <h1 className="text-2xl font-bold">Meta Ads</h1>
     <p role={loading ? "status" : "alert"} className="mt-3 text-sm text-muted-foreground">{loading ? 'Loading your ad account…' : error || 'Meta Ads is not connected for this brand yet. Your agency manages this connection.'}</p>
     <button type="button" disabled={loading} onClick={() => fetchData(preset, customRange, true)} className="mt-4 rounded-full bg-violet-700 px-4 py-2 text-sm font-semibold text-white">Refresh</button>
@@ -316,17 +344,17 @@ export default function MetaPage() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {isDemo && <Badge variant="secondary" className="text-xs">Demo Data</Badge>}
+            {hasResult && isDemo && <Badge variant="secondary" className="text-xs">Demo Data</Badge>}
             {!isDemo && data.adAccountId && (
               <span className="text-xs bg-green-500/10 border border-green-500/25 text-green-600 rounded-full px-3 py-1 font-medium">
                 {data.adAccountId}
               </span>
             )}
-            <button onClick={() => { fetchData(preset, customRange, true); toast.info('Refreshing…') }} disabled={loading}
+            <button onClick={() => fetchData(preset, customRange, true)} disabled={loading}
               className="flex items-center gap-1.5 text-xs border border-[#e4defa] rounded-lg px-3 py-2 hover:border-[#e4defa] transition-colors disabled:opacity-50">
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> {loading ? 'Refreshing…' : 'Refresh'}
             </button>
-            {isDemo && !readOnly && (
+            {!readOnly && ((hasResult && isDemo) || error.startsWith('Meta is not connected')) && (
               <a href="/integrations" className="flex items-center gap-1.5 text-xs bg-[#1877F2] text-white rounded-lg px-3 py-2 hover:opacity-90 transition-opacity font-medium">
                 <Zap className="w-3.5 h-3.5" /> Connect Meta
               </a>
@@ -383,7 +411,8 @@ export default function MetaPage() {
           </div>
         )}
 
-        {loading ? <LoadingSpinner /> : (
+        {hasResult && data.notice && <p role="status" className="panel-plain-notice mb-4 text-sm">{data.notice}{data.lastSync ? ' Last sync: ' + new Date(data.lastSync).toLocaleString() + '.' : ''}</p>}
+        {loading && !hasResult ? <LoadingSpinner /> : hasResult ? (
           <>
             {/* KPI Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
@@ -391,7 +420,7 @@ export default function MetaPage() {
               <KPICard title="Revenue" value={formatCurrency(ti.revenue)} />
               <KPICard title="ROAS" value={ti.spend > 0 ? `${(ti.revenue / ti.spend).toFixed(2)}x` : '—'} />
               <KPICard title="Purchases" value={fmt(ti.purchases)} />
-              <KPICard title="Add to Cart" value={fmt(ti.addToCart)} />
+              <KPICard title="Add to Cart" value={data.source === "synced" ? "—" : fmt(ti.addToCart)} />
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-8">
               <KPICard title="Impressions" value={ti.impressions >= 1000000 ? `${(ti.impressions/1000000).toFixed(1)}M` : fmt(ti.impressions)} />
@@ -409,14 +438,14 @@ export default function MetaPage() {
             </div>
 
             {/* Status filter */}
-            <div className="flex gap-2 mb-5">
+            {data.source !== 'synced' && <div className="flex gap-2 mb-5">
               {(['ALL', 'ACTIVE', 'PAUSED'] as const).map((s) => (
                 <button key={s} onClick={() => setStatusFilter(s)}
                   className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${statusFilter === s ? 'bg-gradient-to-r from-[#ec4899] to-[#a855f7] text-white border-[#ec4899] font-semibold' : 'bg-white text-[#6d64b8] border-[#e4defa] hover:border-[#e4defa]'}`}>
                   {s === 'ALL' ? 'All' : s === 'ACTIVE' ? '🟢 Active' : '⏸ Paused'}
                 </button>
               ))}
-            </div>
+            </div>}
 
             {/* ── Overview Tab ── */}
             {tab === 'overview' && (
@@ -543,7 +572,7 @@ export default function MetaPage() {
                   const camp = data.campaigns.find(c => c.id === ad.campaignId)
                   return (
                     <div key={ad.id} className="bg-white rounded-xl border border-[#e4defa] overflow-hidden flex flex-col">
-                      <CreativePreview ad={ad} />
+                      <CreativePreview key={data.adAccountId + ':' + ad.id} ad={ad} allowLoad={data.source === 'live'} />
 
                       {/* Ad copy */}
                       <div className="p-4 flex-1">
@@ -588,7 +617,7 @@ export default function MetaPage() {
               </div>
             )}
           </>
-        )}
+        ) : null}
       </div>
     </div>
   )

@@ -4,51 +4,53 @@ import { decryptToken } from '@/lib/crypto'
 import { validateDateRange } from '@/lib/date-range'
 import { resolvePanelAccount } from '@/lib/brand-portal/panel-account'
 
-async function graphGet(url: string) {
-  const res = await fetch(url)
-  const json = await res.json()
-  if (json.error) {
-    const message = String(json.error.message || 'Meta API request failed')
-    if (message.toLowerCase().includes('api access blocked')) {
-      throw new Error(
-        'Meta API access blocked. Reconnect Meta from Integrations with a fresh token, then verify the Meta app has ads_read permission with Marketing API Access and that this user has access to the selected ad account.'
-      )
+const GRAPH = 'https://graph.facebook.com/v25.0'
+export const maxDuration = 30
+
+class MetaRequestError extends Error {
+  constructor(public safeMessage: string, public oversized = false) { super(safeMessage) }
+}
+
+async function graphGet(url: string, signal = AbortSignal.timeout(5000)) {
+  const parsed = new URL(url)
+  if (parsed.origin !== 'https://graph.facebook.com') throw new MetaRequestError('Meta returned an invalid page.')
+  const res = await fetch(parsed, { signal, cache: 'no-store', redirect: 'error' })
+  const json = await res.json().catch(() => null)
+  if (!res.ok || !json || json.error) {
+    const message = String(json?.error?.message || '')
+    if (/reduce the amount of data|request too large/i.test(message)) {
+      throw new MetaRequestError('Meta could not process this much data. Try a shorter date range.', true)
     }
-    throw new Error(message)
+    if (/api access blocked/i.test(message) || [10, 190, 200].includes(Number(json?.error?.code))) {
+      throw new MetaRequestError('Meta access was denied. Check ads_read and access to this ad account in Integrations.')
+    }
+    throw new MetaRequestError('Meta is not responding right now. Try again shortly.')
   }
   return json
 }
 
-async function graphGetAll(url: string, maxPages = 8) {
-  const firstPage = await graphGet(url)
-  const data = [...(firstPage.data || [])]
-  let next = firstPage.paging?.next
-  let pages = 1
-
-  while (next && pages < maxPages) {
-    const page = await graphGet(next)
-    data.push(...(page.data || []))
-    next = page.paging?.next
-    pages += 1
-  }
-
-  return { ...firstPage, data }
-}
-
-async function fetchAdsWithCreativeMeta(base: string, encodedToken: string) {
-  const videoFields = 'id,name,status,adset_id,campaign_id,creative{id,name,thumbnail_url,image_url,image_hash,body,title,video_id,object_story_id,effective_object_story_id,effective_instagram_media_id,object_story_spec,asset_feed_spec}'
-  const richFields = 'id,name,status,adset_id,campaign_id,creative{id,name,thumbnail_url,image_url,image_hash,body,title,object_story_id,effective_object_story_id,effective_instagram_media_id,object_story_spec,asset_feed_spec}'
-  const basicFields = 'id,name,status,adset_id,campaign_id,creative{id,name,thumbnail_url,image_url,image_hash,body,title,object_story_spec}'
-
-  try {
-    return await graphGetAll(`${base}/ads?fields=${videoFields}&limit=500&access_token=${encodedToken}`)
-  } catch {
+async function graphGetAll(url: string, signal: AbortSignal) {
+  const data: any[] = []
+  let next = url
+  let pages = 0
+  let limit = Number(new URL(url).searchParams.get('limit')) || 50
+  while (next && pages < 12) {
+    let page
     try {
-      return await graphGetAll(`${base}/ads?fields=${richFields}&limit=500&access_token=${encodedToken}`)
-    } catch {
-      return graphGetAll(`${base}/ads?fields=${basicFields}&limit=500&access_token=${encodedToken}`)
+      page = await graphGet(next, signal)
+    } catch (error) {
+      if (!(error instanceof MetaRequestError) || !error.oversized || limit <= 15) throw error
+      limit = limit > 25 ? 25 : 15
+      const smaller = new URL(next)
+      smaller.searchParams.set('limit', String(limit))
+      next = smaller.toString()
+      continue
     }
+    data.push(...(page.data || []))
+    next = page.paging?.next || ''
+    pages++
   }
+  return { data, truncated: Boolean(next) }
 }
 
 function getActions(actions: any[] = [], type: string) {
@@ -133,194 +135,21 @@ function extractCreativeMedia(creative: any = {}) {
   }
 }
 
-function decodeHtmlUrl(url: string) {
-  return url
-    .replace(/&amp;/g, '&')
-    .replace(/\\\//g, '/')
-}
-
-function iframeSrcFromHtml(html = '') {
-  const match = html.match(/src=(?:"([^"]+)"|'([^']+)')/)
-  return decodeHtmlUrl(match?.[1] || match?.[2] || '')
-}
-
-function videoIdFromAttachments(attachments: any) {
-  const rows = attachments?.data || []
-  for (const row of rows) {
-    const mediaType = String(row.media_type || row.type || '').toLowerCase()
-    const targetId = row.target?.id || row.media?.target?.id || ''
-    if (targetId && mediaType.includes('video')) return targetId
-
-    const subRows = row.subattachments?.data || []
-    for (const sub of subRows) {
-      const subType = String(sub.media_type || sub.type || '').toLowerCase()
-      const subTargetId = sub.target?.id || sub.media?.target?.id || ''
-      if (subTargetId && subType.includes('video')) return subTargetId
-    }
-  }
-  return ''
-}
-
-async function fetchAdPreviewEmbed(adId: string, token: string) {
-  if (!adId) return ''
+async function readCreative(adId: string, adAccountId: string, token: string) {
+  const q = new URLSearchParams({
+    fields: 'account_id,creative{id,thumbnail_url,image_url,body,title,video_id,object_story_spec}',
+    access_token: token,
+  })
+  const ad = await graphGet(`${GRAPH}/${adId}?${q}`)
+  if (String(ad.account_id || '').replace(/^act_/, '') !== adAccountId.replace(/^act_/, '')) return null
+  const media = extractCreativeMedia(ad.creative)
+  if (!/^\d+$/.test(media.videoId)) return media
   try {
-    const preview = await graphGet(
-      `https://graph.facebook.com/v25.0/${adId}/previews?ad_format=DESKTOP_FEED_STANDARD&access_token=${encodeURIComponent(token)}`
-    )
-    return iframeSrcFromHtml(preview.data?.[0]?.body || '')
+    const params = new URLSearchParams({ fields: 'source,picture,permalink_url', access_token: token })
+    const video = await graphGet(`${GRAPH}/${media.videoId}?${params}`)
+    return { ...media, videoSourceUrl: video.source || '', thumbnailUrl: media.thumbnailUrl || video.picture || '', previewUrl: video.permalink_url || '' }
   } catch {
-    return ''
-  }
-}
-
-async function fetchInstagramMedia(mediaId: string, token: string) {
-  if (!mediaId) return null
-  try {
-    return await graphGet(
-      `https://graph.facebook.com/v25.0/${mediaId}?fields=media_type,media_url,thumbnail_url,permalink&access_token=${encodeURIComponent(token)}`
-    )
-  } catch {
-    return null
-  }
-}
-
-function extractAttachmentVideo(attachments: any) {
-  const rows = attachments?.data || []
-
-  for (const row of rows) {
-    const mediaType = String(row.media_type || row.type || '').toLowerCase()
-    const targetId = row.target?.id || row.media?.target?.id || ''
-    const source = row.media?.source || ''
-    const thumbnail = row.media?.image?.src || ''
-    const previewUrl = row.url || row.target?.url || ''
-
-    if (mediaType.includes('video') || source) {
-      return { videoId: targetId, videoSourceUrl: source, thumbnailUrl: thumbnail, previewUrl }
-    }
-
-    const subRows = row.subattachments?.data || []
-    for (const sub of subRows) {
-      const subType = String(sub.media_type || sub.type || '').toLowerCase()
-      const subTargetId = sub.target?.id || sub.media?.target?.id || ''
-      const subSource = sub.media?.source || ''
-      const subThumbnail = sub.media?.image?.src || ''
-      const subPreviewUrl = sub.url || sub.target?.url || ''
-
-      if (subType.includes('video') || subSource) {
-        return { videoId: subTargetId, videoSourceUrl: subSource, thumbnailUrl: subThumbnail, previewUrl: subPreviewUrl }
-      }
-    }
-  }
-
-  return null
-}
-
-async function enrichCreativeMedia(media: ReturnType<typeof extractCreativeMedia>, base: string, token: string, adId: string) {
-  let resolvedMedia = media
-
-  if (resolvedMedia.instagramMediaId) {
-    const instagramMedia = await fetchInstagramMedia(resolvedMedia.instagramMediaId, token)
-    const mediaType = String(instagramMedia?.media_type || '').toUpperCase()
-
-    if (instagramMedia?.media_url && mediaType.includes('VIDEO')) {
-      return {
-        ...resolvedMedia,
-        mediaType: 'video',
-        videoSourceUrl: instagramMedia.media_url,
-        thumbnailUrl: resolvedMedia.thumbnailUrl || instagramMedia.thumbnail_url || '',
-        previewUrl: instagramMedia.permalink || '',
-        permalinkUrl: instagramMedia.permalink || '',
-      }
-    }
-
-    if (instagramMedia?.media_url && !resolvedMedia.videoId) {
-      return {
-        ...resolvedMedia,
-        mediaType: 'image',
-        imageSourceUrl: instagramMedia.media_url,
-        imageUrl: instagramMedia.media_url,
-        previewUrl: instagramMedia.permalink || '',
-        permalinkUrl: instagramMedia.permalink || '',
-      }
-    }
-  }
-
-  if (!resolvedMedia.videoId && resolvedMedia.storyId) {
-    try {
-      const story = await graphGet(
-        `https://graph.facebook.com/v25.0/${resolvedMedia.storyId}?fields=attachments{media_type,type,target,media,url,subattachments{media_type,type,target,media,url}}&access_token=${encodeURIComponent(token)}`
-      )
-      const storyVideo = extractAttachmentVideo(story.attachments)
-      const storyVideoId = storyVideo?.videoId || videoIdFromAttachments(story.attachments)
-      if (storyVideoId || storyVideo?.videoSourceUrl) {
-        resolvedMedia = {
-          ...resolvedMedia,
-          mediaType: 'video',
-          videoId: storyVideoId || resolvedMedia.videoId,
-          videoSourceUrl: storyVideo?.videoSourceUrl || resolvedMedia.videoSourceUrl,
-          thumbnailUrl: resolvedMedia.thumbnailUrl || storyVideo?.thumbnailUrl || '',
-          previewUrl: resolvedMedia.previewUrl || storyVideo?.previewUrl || '',
-          permalinkUrl: resolvedMedia.permalinkUrl || storyVideo?.previewUrl || '',
-        }
-      }
-    } catch {}
-  }
-
-  if (!resolvedMedia.videoId && resolvedMedia.imageHash) {
-    try {
-      const image = await graphGet(
-        `${base}/adimages?hashes=${encodeURIComponent(JSON.stringify([resolvedMedia.imageHash]))}&fields=url,url_128,width,height&access_token=${encodeURIComponent(token)}`
-      )
-      const highRes = image.data?.[0]?.url || image.data?.[0]?.url_128 || ''
-
-      return {
-        ...resolvedMedia,
-        imageSourceUrl: highRes || resolvedMedia.imageUrl,
-        imageUrl: highRes || resolvedMedia.imageUrl,
-      }
-    } catch {
-      return resolvedMedia
-    }
-  }
-
-  if (resolvedMedia.videoSourceUrl && !resolvedMedia.videoId) return resolvedMedia
-
-  if (!resolvedMedia.videoId) return resolvedMedia
-
-  try {
-    const video = await graphGet(
-      `https://graph.facebook.com/v25.0/${resolvedMedia.videoId}?fields=source,picture,permalink_url,embed_html&access_token=${encodeURIComponent(token)}`
-    )
-    const embedUrl = iframeSrcFromHtml(video.embed_html || '') || await fetchAdPreviewEmbed(adId, token)
-
-    return {
-      ...resolvedMedia,
-      videoSourceUrl: resolvedMedia.videoSourceUrl || video.source || '',
-      videoEmbedUrl: embedUrl,
-      thumbnailUrl: resolvedMedia.thumbnailUrl || video.picture || '',
-      previewUrl: video.permalink_url || '',
-      permalinkUrl: video.permalink_url || '',
-    }
-  } catch {
-    try {
-      const fallback = await graphGet(
-        `https://graph.facebook.com/v25.0/${resolvedMedia.videoId}?fields=source,picture,permalink_url&access_token=${encodeURIComponent(token)}`
-      )
-
-      return {
-        ...resolvedMedia,
-        videoSourceUrl: fallback.source || '',
-        videoEmbedUrl: await fetchAdPreviewEmbed(adId, token),
-        thumbnailUrl: resolvedMedia.thumbnailUrl || fallback.picture || '',
-        previewUrl: fallback.permalink_url || '',
-        permalinkUrl: fallback.permalink_url || '',
-      }
-    } catch {
-      return {
-        ...resolvedMedia,
-        videoEmbedUrl: await fetchAdPreviewEmbed(adId, token),
-      }
-    }
+    return media
   }
 }
 
@@ -366,152 +195,164 @@ function metaDateParam(rawPreset: string, since: string, until: string) {
   return `date_preset=${encodeURIComponent(legacyPresetMap[preset] || preset)}`
 }
 
+function savedRange(preset: string, since: string, until: string) {
+  if (since && until) return { since, until }
+  const today = dateKey(new Date())
+  if (preset === 'today') return { since: today, until: today }
+  if (preset === 'yesterday') return { since: daysAgo(1), until: daysAgo(1) }
+  const days = ({ last_7d: 7, last_30d: 30, last_90d: 90, last_7_days: 7, last_30_days: 30, last_90_days: 90 } as Record<string, number>)[preset]
+  return days ? { since: daysAgo(days - 1), until: today } : null
+}
+
+type PanelAccount = NonNullable<Awaited<ReturnType<typeof resolvePanelAccount>>>
+type SavedRow = { campaign_name: string; ad_set_name: string; ad_name: string; ad_spend: number; impressions: number; clicks: number; purchases: number; purchase_revenue: number }
+
+function savedInsights(rows: SavedRow[]) {
+  const t = rows.reduce((sum, row) => ({
+    spend: sum.spend + Number(row.ad_spend || 0),
+    impressions: sum.impressions + Number(row.impressions || 0),
+    clicks: sum.clicks + Number(row.clicks || 0),
+    purchases: sum.purchases + Number(row.purchases || 0),
+    revenue: sum.revenue + Number(row.purchase_revenue || 0),
+  }), { spend: 0, impressions: 0, clicks: 0, purchases: 0, revenue: 0 })
+  return { ...t, ctr: t.impressions ? t.clicks / t.impressions * 100 : 0,
+    cpc: t.clicks ? t.spend / t.clicks : 0, cpm: t.impressions ? t.spend / t.impressions * 1000 : 0 }
+}
+
+async function savedReport(account: PanelAccount, id: string, range: ReturnType<typeof savedRange>, lastSync: string | null) {
+  if (!range || !lastSync) return null
+  const rows: SavedRow[] = []
+  const pageSize = 500
+  let truncated = false
+  const signal = AbortSignal.timeout(4500)
+  for (let offset = 0; offset < 5000; offset += pageSize) {
+    const { data, error } = await account.supabase.from('ads')
+      .select('campaign_name,ad_set_name,ad_name,ad_spend,impressions,clicks,purchases,purchase_revenue')
+      .eq('workspace_id', account.workspaceId).eq('source', 'meta')
+      .gte('date', range.since).lte('date', range.until)
+      .order('id').range(offset, offset + pageSize - 1).abortSignal(signal)
+    if (error || !data) return null
+    rows.push(...data)
+    if (data.length < pageSize) break
+    if (offset + pageSize === 5000) truncated = true
+  }
+  // Never present totals from a truncated saved query as complete.
+  if (!rows.length || truncated) return null
+  const groups = (key: (row: SavedRow) => string[]) => {
+    const byKey = new Map<string, SavedRow[]>()
+    for (const row of rows) {
+      const id = JSON.stringify(key(row))
+      const group = byKey.get(id)
+      if (group) group.push(row)
+      else byKey.set(id, [row])
+    }
+    return [...byKey].map(([id, group]) => ({ id, row: group[0], insights: savedInsights(group), status: 'UNKNOWN' }))
+      .sort((a,b) => b.insights.spend - a.insights.spend)
+  }
+  const campaigns = groups(r => [r.campaign_name]).map(({ row, ...c }) => ({ ...c, name: row.campaign_name || 'Campaign', objective: '', dailyBudget: 0, lifetimeBudget: 0 }))
+  const adsets = groups(r => [r.campaign_name, r.ad_set_name]).map(({ row, ...a }) => ({ ...a, name: row.ad_set_name || 'Ad set', campaignId: JSON.stringify([row.campaign_name]), dailyBudget: 0, optimizationGoal: '' }))
+  const ads = groups(r => [r.campaign_name, r.ad_set_name, r.ad_name]).map(({ row, ...a }) => ({ ...a, name: row.ad_name || 'Ad', campaignId: JSON.stringify([row.campaign_name]), adsetId: JSON.stringify([row.campaign_name, row.ad_set_name]), creative: extractCreativeMedia() }))
+  return { source: 'synced', lastSync, adAccountId: id, totalInsights: savedInsights(rows), campaigns, adsets, ads,
+    notice: 'Live Meta data is unavailable. Showing previously synced results for the selected dates. Metrics and status that were not synced are unavailable.' }
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl
   const datePreset = searchParams.get('preset') || 'last_30d'
   const since = searchParams.get('since') || ''
   const until = searchParams.get('until') || ''
-
+  const adId = searchParams.get('creative') || ''
+  if (adId && !/^\d{4,30}$/.test(adId)) return NextResponse.json({ error: 'Invalid ad.' }, { status: 400 })
   if (since || until) {
     const rangeError = validateDateRange(since, until)
     if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 })
   }
 
-  // Require a signed-in user — this route must not act as an open proxy to the Meta API
   const supabase = await createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const account = await resolvePanelAccount(supabase, user)
   if (!account) return NextResponse.json({ error: 'No workspace' }, { status: 403 })
-
-  // Get token — try Supabase first, fall back to header (authenticated users only)
-  let token = account.readOnly ? '' : req.headers.get('x-meta-token') || ''
-  let adAccountId = account.readOnly ? '' : req.headers.get('x-meta-account') || ''
-
-  if (!token) {
-    try {
-      {
-        const { data: conn } = await account.supabase
-          .from('integration_connections')
-          .select('access_token_encrypted, ad_account_id')
-          .eq('workspace_id', account.workspaceId)
-          .eq('provider', 'meta')
-          .eq('status', 'connected')
-          .single()
-        if (conn) { token = decryptToken(conn.access_token_encrypted); adAccountId = conn.ad_account_id || '' }
-      }
-    } catch {}
-  }
-
-  if (!token) return NextResponse.json({ error: 'Meta not connected', demo: true }, { status: 400 })
-
-  const dateParam = metaDateParam(datePreset, since, until)
+  const { data: conn, error: connectionError } = await account.supabase.from('integration_connections')
+    .select('access_token_encrypted,ad_account_id,last_sync_at')
+    .eq('workspace_id', account.workspaceId).eq('provider', 'meta').eq('status', 'connected').maybeSingle()
+  if (connectionError) return NextResponse.json({ error: 'Could not check the Meta connection. Try again.' }, { status: 503 })
+  if (!conn) return NextResponse.json({ error: 'Meta is not connected for this brand.' }, { status: 409 })
+  const rawId = String(conn.ad_account_id || '').trim().replace(/^act_/, '')
+  if (!/^\d+$/.test(rawId)) return NextResponse.json({ error: 'Choose the Meta ad account in Integrations.' }, { status: 409 })
+  const adAccountId = 'act_' + rawId
 
   try {
-    // 1. Fetch ad accounts if not already known
-    if (!adAccountId) {
-      const accounts = await graphGet(`https://graph.facebook.com/v25.0/me/adaccounts?fields=id,name&access_token=${encodeURIComponent(token)}`)
-      adAccountId = accounts.data?.[0]?.id || ''
+    const token = decryptToken(conn.access_token_encrypted)
+    if (!token) throw new MetaRequestError('Reconnect Meta from Integrations.')
+    if (adId) {
+      const creative = await readCreative(adId, adAccountId, token)
+      return creative ? NextResponse.json({ creative }) : NextResponse.json({ error: 'Ad preview unavailable for this account.' }, { status: 404 })
     }
-    if (!adAccountId) throw new Error('No ad account found')
-
-    const base = `https://graph.facebook.com/v25.0/${adAccountId}`
-    const insightFields = 'spend,impressions,clicks,ctr,cpc,cpm,reach,frequency,actions,action_values,cost_per_action_type'
-    const encodedToken = encodeURIComponent(token)
-
-    // 2. Account-level insights
-    const accountInsights = await graphGet(
-      `${base}/insights?fields=${insightFields}&${dateParam}&access_token=${encodedToken}`
-    )
-    const ai = accountInsights.data?.[0] || {}
-
-    // Fetch object metadata separately, but only render objects that have
-    // insights rows in the selected date range. This keeps paused/old ads with
-    // historical stats visible while hiding creatives that did not run.
-    const [campaignMeta, adsetMeta, adMeta, campaignInsights, adsetInsights, adInsights] = await Promise.all([
-      graphGetAll(`${base}/campaigns?fields=id,name,status,objective,daily_budget,lifetime_budget&limit=200&access_token=${encodedToken}`),
-      graphGetAll(`${base}/adsets?fields=id,name,status,campaign_id,daily_budget,optimization_goal&limit=300&access_token=${encodedToken}`),
-      fetchAdsWithCreativeMeta(base, encodedToken),
-      graphGetAll(`${base}/insights?fields=campaign_id,campaign_name,${insightFields}&${dateParam}&level=campaign&limit=500&access_token=${encodedToken}`),
-      graphGetAll(`${base}/insights?fields=adset_id,adset_name,campaign_id,${insightFields}&${dateParam}&level=adset&limit=500&access_token=${encodedToken}`),
-      graphGetAll(`${base}/insights?fields=ad_id,ad_name,adset_id,campaign_id,${insightFields}&${dateParam}&level=ad&limit=500&access_token=${encodedToken}`),
+    const base = `${GRAPH}/${adAccountId}`
+    const dateParam = metaDateParam(datePreset, since, until)
+    const tokenParam = 'access_token=' + encodeURIComponent(token)
+    const fields = 'spend,impressions,clicks,ctr,cpc,cpm,actions,action_values'
+    const signal = AbortSignal.timeout(10000)
+    const breakdown = (level: string, dimensions: string) => graphGetAll(
+      `${base}/insights?fields=${dimensions},${fields}&${dateParam}&level=${level}&limit=60&${tokenParam}`, signal)
+    const [total, campaignResult, adsetResult, adResult] = await Promise.allSettled([
+      graphGet(`${base}/insights?fields=${fields}&${dateParam}&limit=1&${tokenParam}`, signal),
+      breakdown('campaign', 'campaign_id,campaign_name'),
+      breakdown('adset', 'campaign_id,adset_id,adset_name'),
+      breakdown('ad', 'campaign_id,adset_id,ad_id,ad_name'),
     ])
+    if (total.status === 'fulfilled' && campaignResult.status === 'rejected') {
+      const saved = await savedReport(account, adAccountId, savedRange(datePreset, since, until), conn.last_sync_at).catch(() => null)
+      if (saved) return NextResponse.json(saved)
+    }
+    if (total.status === 'rejected') throw total.reason
 
-    const campaignById = new Map((campaignMeta.data || []).map((c: any) => [c.id, c]))
-    const adsetById = new Map((adsetMeta.data || []).map((a: any) => [a.id, a]))
-    const adById = new Map((adMeta.data || []).map((a: any) => [a.id, a]))
-
-    const campaigns = (campaignInsights.data || [])
-      .map((row: any) => {
-        const insights = normalizeInsightsRow(row)
-        const meta: any = campaignById.get(row.campaign_id) || {}
-        return {
-          id: row.campaign_id,
-          name: meta.name || row.campaign_name || 'Campaign',
-          status: meta.status || 'UNKNOWN',
-          objective: meta.objective || '',
-          dailyBudget: Number(meta.daily_budget || 0) / 100,
-          lifetimeBudget: Number(meta.lifetime_budget || 0) / 100,
-          insights,
-        }
-      })
-      .filter((campaign: any) => campaign.id && hasDelivery(campaign.insights))
-      .sort((a: any, b: any) => b.insights.spend - a.insights.spend)
-
-    const adsets = (adsetInsights.data || [])
-      .map((row: any) => {
-        const insights = normalizeInsightsRow(row)
-        const meta: any = adsetById.get(row.adset_id) || {}
-        return {
-          id: row.adset_id,
-          name: meta.name || row.adset_name || 'Ad set',
-          status: meta.status || 'UNKNOWN',
-          campaignId: meta.campaign_id || row.campaign_id,
-          dailyBudget: Number(meta.daily_budget || 0) / 100,
-          optimizationGoal: meta.optimization_goal || '',
-          insights,
-        }
-      })
-      .filter((adset: any) => adset.id && hasDelivery(adset.insights))
-      .sort((a: any, b: any) => b.insights.spend - a.insights.spend)
-
-    const adsBase = (adInsights.data || [])
-      .map((row: any) => {
-        const insights = normalizeInsightsRow(row)
-        const meta: any = adById.get(row.ad_id) || {}
-        const media = extractCreativeMedia(meta.creative)
-        return {
-          id: row.ad_id,
-          name: meta.name || row.ad_name || 'Ad creative',
-          status: meta.status || 'UNKNOWN',
-          adsetId: meta.adset_id || row.adset_id,
-          campaignId: meta.campaign_id || row.campaign_id,
-          creative: media,
-          insights,
-        }
-      })
-      .filter((ad: any) => ad.id && hasDelivery(ad.insights))
-      .sort((a: any, b: any) => b.insights.spend - a.insights.spend)
-
-    const ads = await Promise.all(
-      adsBase.map(async (ad: any) => ({
-        ...ad,
-        creative: await enrichCreativeMedia(ad.creative, base, token, ad.id),
-      }))
-    )
-
-    const totalInsights = (() => {
-      return normalizeInsightsRow(ai)
-    })()
-
-    return NextResponse.json({
-      adAccountId,
-      totalInsights,
-      campaigns,
-      adsets,
-      ads,
+    // Only request metadata for ads that actually delivered. A separate
+    // request for thumbnails/video is made only when the person opens a preview.
+    const sets = adsetResult.status === 'fulfilled' ? adsetResult.value.data : []
+    const adsRows = adResult.status === 'fulfilled' ? adResult.value.data : []
+    const campaignRows = campaignResult.status === 'fulfilled' ? campaignResult.value.data : []
+    const metadataSignal = AbortSignal.any([signal, AbortSignal.timeout(2200)])
+    async function lookup(rows: any[], key: string, fields: string) {
+      const ids = [...new Set(rows.map(r => String(r[key] || '')).filter(id => /^\d+$/.test(id)))].slice(0, 40)
+      if (!ids.length) return {}
+      const query = new URLSearchParams({ ids: ids.join(','), fields, access_token: token })
+      return graphGet(`${GRAPH}/?${query}`, metadataSignal).catch(() => ({}))
+    }
+    const [campaignMeta, adsetMeta, adsMeta] = await Promise.all([
+      lookup(campaignRows,'campaign_id','status,objective,daily_budget,lifetime_budget'),
+      lookup(sets,'adset_id','status,daily_budget,optimization_goal'),
+      lookup(adsRows,'ad_id','status'),
+    ])
+    const campaigns = campaignRows.map((row: any) => {
+      const meta = campaignMeta[row.campaign_id] || {}
+      return { id: row.campaign_id, name: row.campaign_name || 'Campaign', status: meta.status || 'UNKNOWN', objective: meta.objective || '',
+        dailyBudget: Number(meta.daily_budget || 0) / 100, lifetimeBudget: Number(meta.lifetime_budget || 0) / 100, insights: normalizeInsightsRow(row) }
     })
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    const adsets = sets.map((row: any) => {
+      const meta = adsetMeta[row.adset_id] || {}
+      return { id: row.adset_id, name: row.adset_name || 'Ad set', status: meta.status || 'UNKNOWN', campaignId: row.campaign_id,
+        dailyBudget: Number(meta.daily_budget || 0) / 100, optimizationGoal: meta.optimization_goal || '', insights: normalizeInsightsRow(row) }
+    })
+    const ads = adsRows.map((row: any) => ({
+      id: row.ad_id, name: row.ad_name || 'Ad creative', status: adsMeta[row.ad_id]?.status || 'UNKNOWN', adsetId: row.adset_id, campaignId: row.campaign_id,
+      creative: extractCreativeMedia(), insights: normalizeInsightsRow(row),
+    }))
+    const sorted = (list: typeof campaigns | typeof adsets | typeof ads) => list.filter(item => item.id && hasDelivery(item.insights)).sort((a,b) => b.insights.spend - a.insights.spend)
+    const isPartial = [campaignResult, adsetResult, adResult].some(r => r.status === 'rejected' || r.value.truncated)
+    return NextResponse.json({
+      source: 'live', adAccountId, totalInsights: normalizeInsightsRow(total.value.data?.[0]),
+      campaigns: sorted(campaigns), adsets: sorted(adsets), ads: sorted(ads),
+      ...(isPartial ? { notice: 'Some Meta breakdowns are incomplete for this range. Try fewer days to see more detail.' } : {}),
+    })
+  } catch (error) {
+    if (!adId) {
+      const saved = await savedReport(account, adAccountId, savedRange(datePreset, since, until), conn.last_sync_at).catch(() => null)
+      if (saved) return NextResponse.json(saved)
+    }
+    const message = error instanceof MetaRequestError ? error.safeMessage
+      : adId ? 'Ad preview could not be loaded. Try again.' : 'Live Meta data is temporarily unavailable. Try a shorter date range or refresh.'
+    return NextResponse.json({ error: message }, { status: 503 })
   }
 }
