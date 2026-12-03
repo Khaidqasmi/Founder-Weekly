@@ -10,9 +10,8 @@ import {
   Menu, X, Truck, Clock, TrendingUp, PanelLeftClose, PanelLeftOpen, Building2, Users,
 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
-import { createClient } from '@/lib/supabase/client'
 import { panelChrome } from '@/lib/panel-chrome'
-import { canShowRegisterBrand } from '@/lib/brand-portal/sidebar-visibility'
+import { usePanelSession } from '@/components/use-panel-session'
 import { AIAssistant } from '@/components/ai-assistant/ai-assistant'
 
 const COLLAPSE_KEY = 'fw-sidebar-collapsed'
@@ -124,11 +123,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const mobileTrigger = useRef<HTMLButtonElement>(null)
   const [collapsed, setCollapsed] = useState(false)
   const [hovered, setHovered] = useState(false)
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
-  const [email, setEmail] = useState<string | null>(null)
-  const [checked, setChecked] = useState(false)
-  const [showRegisterBrand, setShowRegisterBrand] = useState(false)
-  const sessionUser = useRef<string | null | undefined>(undefined)
+  const { account, unavailable, retry } = usePanelSession(pathname)
+  const isLoggedIn = Boolean(account)
+  const email = account?.label ?? null
+  const checked = account !== undefined
+  const showRegisterBrand = account?.showAgencyTools === true
 
   useEffect(() => {
     try {
@@ -144,45 +143,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return !c
     })
   }
-
-  useEffect(() => {
-    try {
-      const supabase = createClient()
-      let active = true
-      let sessionRevision = 0
-      // The initial session and subsequent changes already include the user.
-      // Use it only for display; page/API access is verified on the server.
-      const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-        const revision = ++sessionRevision
-        const user = session?.user
-        const nextUser = user?.id || null
-        const previousUser = sessionUser.current
-        sessionUser.current = nextUser
-        const path = window.location.pathname
-        const privateView = panelChrome(path) !== 'site'
-        if ((event === 'SIGNED_OUT' || (previousUser !== undefined && previousUser !== nextUser)) && privateView) {
-          // A full navigation discards all rendered data from the previous account.
-          try { localStorage.removeItem('fw-notifications') } catch {}
-          window.location.replace(nextUser ? '/launch' : '/login')
-          return
-        }
-        setIsLoggedIn(!!user)
-        const label = user?.user_metadata?.brand_login_label
-        setEmail(user?.app_metadata.ecom_managed_brand === true && typeof label === 'string' ? label : user?.email ?? null)
-        setChecked(true)
-        if (previousUser !== nextUser || !user) setShowRegisterBrand(false)
-        void canShowRegisterBrand(user).then(allowed => {
-          if (active && revision === sessionRevision) setShowRegisterBrand(allowed)
-        })
-      })
-      return () => {
-        active = false
-        subscription.unsubscribe()
-      }
-    } catch {
-      setChecked(true)
-    }
-  }, [])
 
   useEffect(() => {
     setOpen(false)
@@ -347,7 +307,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <SearchBar pages={visibleLinks} className="hidden w-full max-w-xs sm:block" />
             <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-3">
               {isLoggedIn && <NotificationBell />}
-              <ProfileBlock email={email} checked={checked} />
+              <ProfileBlock email={email} checked={checked} unavailable={unavailable} retry={retry} />
             </div>
           </div>
         </header>

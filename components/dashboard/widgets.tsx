@@ -511,29 +511,23 @@ export function NotificationBell() {
 /* ProfileBlock — avatar dropdown (or auth pills when logged out)      */
 /* ------------------------------------------------------------------ */
 
-export function ProfileBlock({ email, checked }: { email: string | null; checked: boolean }) {
+export function ProfileBlock({ email, checked, unavailable, retry }: { email: string | null; checked: boolean; unavailable?: boolean; retry?: () => void }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const close = useCallback(() => setOpen(false), [])
   useClickOutside(rootRef, close)
 
-  if (!checked) return <div className="h-9 w-9 animate-pulse rounded-full bg-white/[0.08]" />
+  if (!checked) return unavailable && retry
+    ? <button type="button" onClick={retry} className="min-h-11 rounded-full px-3 text-sm font-semibold text-white/90" aria-label="Retry account check">Retry account</button>
+    : <div role="status" aria-label="Checking account" className="h-11 w-11 animate-pulse rounded-full bg-white/[0.08]" />
 
   if (!email) {
+    // Real document navigation keeps auth entry points usable in installed apps
+    // and avoids serving a client-cached auth redirect after sign-in.
     return (
-      <div className="flex items-center gap-2">
-        <Link
-          href="/login"
-          className="rounded-full px-3.5 py-1.5 text-sm font-medium text-white/80 transition-colors hover:text-white"
-        >
-          Log In
-        </Link>
-        <Link
-          href="/signup"
-          className="rounded-full bg-gradient-to-r from-[#ec4899] to-[#a855f7] px-4 py-1.5 text-sm font-semibold text-white shadow-[0_4px_14px_rgba(236,72,153,0.4)] transition-opacity hover:opacity-90"
-        >
-          Sign Up
-        </Link>
+      <div className="flex items-center gap-1 sm:gap-2">
+        <a href="/login" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-semibold text-white/90 sm:px-3.5">Log In</a>
+        <a href="/signup" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#ec4899] to-[#a855f7] px-3 text-sm font-semibold text-white sm:px-4">Sign Up</a>
       </div>
     )
   }

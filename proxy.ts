@@ -150,7 +150,7 @@ export async function proxy(request: NextRequest) {
   // These handlers already verify the user themselves. Keep request limits,
   // but do not make a duplicate Auth call before the handler runs.
   if (
-    (request.method === 'GET' && ['/api/dashboard', '/api/analytics', '/api/meta/data'].includes(path)) ||
+    (request.method === 'GET' && ['/api/dashboard', '/api/analytics', '/api/meta/data', '/api/panel-session'].includes(path)) ||
     (request.method === 'POST' && path === '/api/integrations/sync')
   ) return NextResponse.next({ request })
 
