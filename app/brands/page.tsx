@@ -7,9 +7,9 @@ import { portalActor, portalContext, type BrandSummary } from '@/lib/brand-porta
 import { permittedBrand } from '@/lib/brand-portal/rules'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
-const box = 'rounded-xl border border-violet-100 bg-white p-4 sm:p-5'
-const button = 'rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white'
-const secondary = 'rounded-lg border border-violet-200 bg-white px-4 py-2 text-sm font-semibold text-violet-800'
+const box = 'min-w-0 rounded-xl border border-violet-100 bg-white p-4 sm:p-5'
+const button = 'inline-flex items-center justify-center rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white'
+const secondary = 'panel-tap-target inline-flex items-center justify-center rounded-lg border border-violet-200 bg-white px-4 py-2 text-sm font-semibold text-violet-800'
 const number = (value: number) => new Intl.NumberFormat('en-PK', { maximumFractionDigits: 2 }).format(value)
 const views = [
   { key: 'overview', label: 'Overview' },
@@ -83,24 +83,24 @@ export default async function BrandsPage({ searchParams }: { searchParams: Promi
 
   return <main className="mx-auto min-h-[80vh] w-full max-w-6xl space-y-5 px-4 py-7 text-slate-900 sm:px-8">
     <header className="flex flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1">
+      <div className="min-w-0 max-w-full space-y-1">
         <p className="text-sm font-semibold text-violet-700">{ctx.isClient ? 'Brand owner dashboard' : ctx.agency ? 'Agency brand dashboard' : 'Agency team · View only'}</p>
-        <h1 className="break-words text-3xl font-bold">{available ? currentBrand?.business_name : 'Brand dashboard'}</h1>
+        <h1 className="[overflow-wrap:anywhere] text-3xl font-bold">{available ? currentBrand?.business_name : 'Brand dashboard'}</h1>
       </div>
       <div className="flex flex-wrap gap-2">
         {ctx.agency && <Link href="/agency" className={secondary}>Manage brands</Link>}
         <form action={signOut}><PendingSubmit className={secondary}>Log out</PendingSubmit></form>
       </div>
     </header>
-    {(available || canSwitch) && <Form action="/brands" className={box + ' flex flex-wrap items-end gap-3'}>
+    {(available || canSwitch) && <Form action="/brands" className={box + ' flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-end'}>
       <input type="hidden" name="view" value={view} />
-      {canSwitch ? <label className="space-y-1 text-sm font-medium">Switch brand
+      {canSwitch ? <label className="block min-w-0 max-w-full space-y-1 text-sm font-medium sm:max-w-[21rem]">Switch brand
         <select name="brand" defaultValue={selected || ''} className="block w-full max-w-full rounded-lg border border-violet-200 bg-white p-2">
           <option value="" disabled>Choose brand</option>
           {ctx.brands.map(brand => <option key={brand.id} value={brand.id}>{brand.business_name}</option>)}
         </select>
       </label> : selected && <input name="brand" type="hidden" value={selected} />}
-      <label className="space-y-1 text-sm font-medium">Date range
+      <label className="block min-w-0 max-w-full space-y-1 text-sm font-medium">Date range
         <select name="days" defaultValue={String(days)} className="block w-full rounded-lg border border-violet-200 bg-white p-2">
           <option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="0">All time</option>
         </select>
@@ -113,11 +113,11 @@ export default async function BrandsPage({ searchParams }: { searchParams: Promi
       <nav aria-label="Brand data" className="flex flex-wrap gap-2 border-b border-violet-100 pb-3">
         {views.map(item => <Link key={item.key} href={href(item.key)}
           aria-current={item.key === view ? 'page' : undefined}
-          className={'rounded-lg px-3 py-2 text-sm font-semibold ' + (item.key === view ? 'bg-violet-700 text-white' : 'bg-violet-50 text-violet-800 hover:bg-violet-100')}>{item.label}</Link>)}
+          className={'panel-tap-target inline-flex items-center rounded-lg px-3 py-2 text-sm font-semibold ' + (item.key === view ? 'bg-violet-700 text-white' : 'bg-violet-50 text-violet-800 hover:bg-violet-100')}>{item.label}</Link>)}
       </nav>
       {stats && <>
         <section aria-label="Key metrics" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {cards.map(([label, value]) => <article key={label} className={box}><h2 className="text-sm text-slate-600">{label}</h2><p className="mt-1 text-2xl font-bold">{value}</p></article>)}
+          {cards.map(([label, value]) => <article key={label} className={box}><h2 className="text-sm text-slate-600">{label}</h2><p className="mt-1 text-2xl font-bold tabular-nums [overflow-wrap:anywhere]">{value}</p></article>)}
         </section>
         <section className={box}>
           <h2 className="font-bold">Data sources</h2>
@@ -129,7 +129,7 @@ export default async function BrandsPage({ searchParams }: { searchParams: Promi
       {details && <section className={box + ' space-y-3'}>
         <h2 className="text-lg font-bold">{views.find(item => item.key === view)?.label}</h2>
         {view === 'inventory' && <p className="text-sm text-slate-600">Current stock, independent of the date range.</p>}
-        {details.rows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left text-sm">
+        {details.rows.length ? <div role="region" aria-label={(views.find(item => item.key === view)?.label || 'Brand data') + ' table'} tabIndex={0} className="panel-table-scroll"><table className="w-full min-w-[540px] text-left text-sm">
           <thead><tr className="border-b border-violet-100 text-slate-600">{columns[view].map(column => <th scope="col" key={column.key} className="p-2">{column.label}</th>)}</tr></thead>
           <tbody>{details.rows.map((row, index) => <tr key={String(row.id || index)} className="border-b border-violet-50">
             {columns[view].map(column => {

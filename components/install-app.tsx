@@ -91,8 +91,8 @@ export function InstallApp() {
   const button = (
     <button
       type="button"
-      className="fixed left-4 z-[48] inline-flex min-h-11 items-center gap-2 rounded-full border border-white/20 bg-[#2e245b] px-3.5 text-sm font-semibold text-white shadow-lg hover:bg-[#403376] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
-      style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+      className="ecom-install-button fixed left-4 z-[48] inline-flex min-h-11 items-center gap-2 rounded-full border border-white/20 bg-[#2e245b] px-3.5 text-sm font-semibold text-white shadow-lg hover:bg-[#403376] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4b5fd]"
+      style={{ bottom: 'var(--ecom-install-bottom, max(1rem, env(safe-area-inset-bottom)))' }}
       onClick={nativeReady ? requestNativeInstall : undefined}
     >
       <Download size={16} aria-hidden="true" />

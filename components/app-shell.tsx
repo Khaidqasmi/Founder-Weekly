@@ -63,6 +63,7 @@ function NavLinks({
             key={item.href}
             href={item.href}
             onClick={onNavigate}
+            aria-current={active ? 'page' : undefined}
             title={collapsed ? item.label : undefined}
             className={cn(
               'group relative flex items-center gap-3 rounded-xl text-sm font-medium transition-colors',
@@ -119,6 +120,8 @@ function SidebarFooter({
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
+  const mobileDialog = useRef<HTMLDialogElement>(null)
+  const mobileTrigger = useRef<HTMLButtonElement>(null)
   const [collapsed, setCollapsed] = useState(false)
   const [hovered, setHovered] = useState(false)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
@@ -185,17 +188,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setOpen(false)
   }, [pathname])
 
+  useEffect(() => {
+    const dialog = mobileDialog.current
+    if (!open || !dialog) return
+    const desktop = window.matchMedia('(min-width: 64rem)')
+    if (desktop.matches) return
+    dialog.showModal()
+    const savedOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const closeOnDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) setOpen(false)
+    }
+    desktop.addEventListener('change', closeOnDesktop)
+    return () => {
+      desktop.removeEventListener('change', closeOnDesktop)
+      document.body.style.overflow = savedOverflow
+      if (dialog.open) dialog.close()
+      if (!desktop.matches) mobileTrigger.current?.focus({ preventScroll: true })
+    }
+  }, [open])
+
   const chrome = panelChrome(pathname)
   // Brand viewers and operators get their own page controls, not the agency menu.
-  if (chrome === 'brand') return <div className="min-h-screen flex-1">{children}</div>
+  if (chrome === 'brand') return <div className="panel-purple panel-mobile-controls panel-edge-content min-h-dvh min-w-0 flex-1">{children}</div>
 
   // Public pages keep the existing top navigation.
   if (chrome === 'site') {
     return (
-      <>
+      <div className="panel-edge-content flex min-h-dvh min-w-0 flex-1 flex-col">
         <SiteHeader isLoggedIn={isLoggedIn} checked={checked} />
-        <main className="flex-1">{children}</main>
-      </>
+        <main className="min-w-0 flex-1">{children}</main>
+      </div>
     )
   }
 
@@ -207,13 +230,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // the content padding stays at rail width so the layout doesn't jump.
   const expanded = !collapsed || hovered
 
+  const mobileLinks = [
+    { ...appLinks[0], label: 'Overview' },
+    ...(showRegisterBrand && isLoggedIn ? [brandsLink] : [appLinks[1]]),
+    { href: isLoggedIn ? '/reports' : '/meta', label: isLoggedIn ? 'Reports' : 'Ads', icon: isLoggedIn ? FileText : TrendingUp },
+  ]
+
   // Mobile drawer always shows the full expanded menu.
   const drawerInner = (
     <>
-      <Link href="/dashboard" className="mb-6 flex items-center px-2" aria-label="Ecom Panel home">
-        <img src="/ecom-panel-logo.png" alt="Ecom Panel" className="h-11 w-auto max-w-[180px] object-contain" />
+      <Link href="/dashboard" className="mb-5 flex min-h-11 shrink-0 items-center pr-12 pl-2" aria-label="Ecom Panel home">
+        <img src="/ecom-panel-logo.png" alt="Ecom Panel" className="h-11 w-auto max-w-full object-contain" />
       </Link>
-      <nav className="no-scrollbar flex-1 overflow-y-auto overflow-x-hidden pr-1">
+      <nav aria-label="Mobile navigation" className="panel-mobile-nav no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pr-1">
         <NavLinks links={visibleLinks} pathname={pathname} onNavigate={() => setOpen(false)} />
       </nav>
       {checked && !isLoggedIn && (
@@ -225,13 +254,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   )
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="panel-purple ecom-panel-shell panel-mobile-controls flex min-h-dvh min-w-0 flex-col">
       {/* Desktop sidebar (collapsible; hover temporarily expands the rail) */}
       <aside
         onMouseEnter={() => collapsed && setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         className={cn(
-          'fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden bg-gradient-to-b from-[#221c4e] via-[#241e52] to-[#1c1642] transition-[width] duration-200 lg:flex',
+          'ecom-panel-sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden bg-gradient-to-b from-[#221c4e] via-[#241e52] to-[#1c1642] transition-[width] duration-200 lg:flex',
           expanded ? 'w-64 p-4' : 'w-[72px] p-3',
           collapsed && hovered && 'shadow-[12px_0_50px_rgba(23,18,51,0.5)]'
         )}
@@ -279,50 +308,65 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile drawer */}
       {open && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-[#14102e]/70 backdrop-blur-sm" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-gradient-to-b from-[#221c4e] via-[#241e52] to-[#1c1642] p-4 shadow-2xl">
+        <dialog
+          id="panel-mobile-menu"
+          ref={mobileDialog}
+          aria-label="Navigation menu"
+          onCancel={event => { event.preventDefault(); setOpen(false) }}
+          onClick={event => { if (event.currentTarget === event.target) setOpen(false) }}
+          className="panel-mobile-drawer fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[85vw] bg-transparent p-0 lg:hidden"
+        >
+          <div className="panel-mobile-drawer-inner flex h-full flex-col bg-gradient-to-b from-[#221c4e] via-[#241e52] to-[#1c1642] p-4 shadow-2xl">
             <button
-              className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full text-white/60 hover:bg-white/10 hover:text-white"
+              type="button"
+              className="panel-mobile-close absolute flex size-11 items-center justify-center rounded-full text-white/60 hover:bg-white/10 hover:text-white"
               onClick={() => setOpen(false)}
               aria-label="Close menu"
+              autoFocus
             >
               <X size={18} />
             </button>
             {drawerInner}
-          </aside>
-        </div>
+          </div>
+        </dialog>
       )}
 
       {/* Content column */}
       <div
         className={cn(
-          'flex min-h-screen flex-1 flex-col transition-[padding] duration-200',
+          'panel-edge-content flex min-h-dvh min-w-0 flex-1 flex-col transition-[padding] duration-200',
           collapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
         )}
       >
         {/* Topbar */}
-        <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#221c4e]/95 backdrop-blur">
-          <div className="flex h-16 items-center gap-3 px-4 sm:px-6">
-            <button
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.08] text-white/80 hover:bg-white/[0.15] hover:text-white lg:hidden"
-              onClick={() => setOpen(true)}
-              aria-label="Open navigation menu"
-              aria-expanded={open}
-            >
-              <Menu size={18} />
-            </button>
+        <header className="panel-topbar sticky top-0 z-30 border-b border-white/[0.08] bg-[#221c4e]/95 backdrop-blur">
+          <div className="flex h-16 min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-6">
+            <Link prefetch={false} href="/dashboard" className="inline-flex min-h-11 shrink-0 items-center lg:hidden" aria-label="Ecom Panel home">
+              <img src="/ecom-panel-logo.png" alt="Ecom Panel" className="h-10 w-auto max-w-36 object-contain" />
+            </Link>
             <SearchBar pages={visibleLinks} className="hidden w-full max-w-xs sm:block" />
-            <div className="ml-auto flex items-center gap-3">
+            <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-3">
               {isLoggedIn && <NotificationBell />}
               <ProfileBlock email={email} checked={checked} />
             </div>
           </div>
         </header>
-        <main className="flex-1">{children}</main>
+        <main className="min-w-0 flex-1">{children}</main>
       </div>
 
-      {isLoggedIn && <AIAssistant />}
+      <nav aria-label="Quick navigation" className="ecom-mobile-dock lg:hidden">
+        {mobileLinks.map(item => {
+          const current = pathname === item.href || (item.href === '/agency' && pathname.startsWith('/agency/brands'))
+          return <Link key={item.href} prefetch={false} href={item.href} aria-current={current ? 'page' : undefined} className="ecom-dock-item">
+            <item.icon size={21} aria-hidden="true" /><span>{item.label}</span>
+          </Link>
+        })}
+        <button ref={mobileTrigger} type="button" onClick={() => setOpen(true)} className="ecom-dock-item"
+          aria-label="Open navigation menu" aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? 'panel-mobile-menu' : undefined}>
+          <Menu size={21} aria-hidden="true" /><span>More</span>
+        </button>
+      </nav>
+      {isLoggedIn && <div className="panel-assistant"><AIAssistant /></div>}
     </div>
   )
 }

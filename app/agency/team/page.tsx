@@ -46,8 +46,8 @@ export default async function AgencyTeamPage({ searchParams }: { searchParams: P
       {!members.length && <p className="text-sm text-slate-600">No team access has been granted yet.</p>}
       <ul className="divide-y divide-violet-100">
         {members.map(member => <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-          <div className="min-w-0">
-            <p className="break-all text-sm font-semibold">{member.email}</p>
+          <div className="min-w-0 max-w-full">
+            <p className="text-sm font-semibold [overflow-wrap:anywhere]">{member.email}</p>
             <p className="text-xs text-slate-600">View all active agency brands · Read only</p>
           </div>
           <form action={removeTeamMember}>
@@ -61,9 +61,9 @@ export default async function AgencyTeamPage({ searchParams }: { searchParams: P
       <h2 className="text-lg font-bold">Team sign-in</h2>
       <p className="text-sm text-slate-600">After signing in with their approved email, staff can use Switch brand in the dashboard. If they do not have an account yet, share the one-time setup page.</p>
       <ul className="space-y-2 text-sm">
-        <li><a className="break-all font-semibold text-violet-800 underline" href={panelOrigin + '/login?next=/brands'}>Team sign-in</a></li>
-        <li><Link prefetch={false} className="font-semibold text-violet-800 underline" href="/brands">Open brand dashboard if already signed in</Link></li>
-        <li><a className="break-all font-semibold text-violet-800 underline" href={panelOrigin + '/brand-join'}>Set up a new sign-in</a></li>
+        <li><a className="panel-tap-target inline-flex items-center font-semibold text-violet-800 underline [overflow-wrap:anywhere]" href={panelOrigin + '/login?next=/brands'}>Team sign-in</a></li>
+        <li><Link prefetch={false} className="panel-tap-target inline-flex items-center font-semibold text-violet-800 underline" href="/brands">Open brand dashboard if already signed in</Link></li>
+        <li><a className="panel-tap-target inline-flex items-center font-semibold text-violet-800 underline [overflow-wrap:anywhere]" href={panelOrigin + '/brand-join'}>Set up a new sign-in</a></li>
       </ul>
     </section>
   </main>

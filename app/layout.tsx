@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Ecom Panel" },
 }
 
-export const viewport: Viewport = { themeColor: "#171233" }
+export const viewport: Viewport = { themeColor: "#171233", viewportFit: "cover" }
 
 export default function RootLayout({
   children,

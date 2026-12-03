@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { RefreshCw, TrendingUp, ShoppingCart, Wallet, Megaphone, Target, PhoneCall, XCircle, Trophy, TrendingDown, PackageSearch, Bell } from 'lucide-react'
 import { demoOrders, demoAds, demoLeads, demoInventory, demoActions } from '@/lib/demo-data'
 import { notify } from '@/lib/notifications'
+import { RevenueHero } from '@/components/dashboard/revenue-hero'
 import { DashboardCard, KPIWidget, ProgressSlider } from '@/components/dashboard/widgets'
 import {
   calculateRevenue, calculateOrders, calculateAOV, calculateAdSpend, calculateROAS,
@@ -328,11 +329,6 @@ export default function DashboardPage() {
     [data?.charts?.productPerformance]
   )
 
-  // Mini sparkline series for the KPI cards (derived from the same chart data)
-  const revenueSpark = useMemo(
-    () => (data?.charts?.revenueByDay || []).map((d: any) => Number(d.value) || 0),
-    [data?.charts?.revenueByDay]
-  )
   const ordersSpark = useMemo(
     () => (data?.charts?.ordersByDay || []).map((d: any) => Number(d.value) || 0),
     [data?.charts?.ordersByDay]
@@ -361,7 +357,7 @@ export default function DashboardPage() {
       <div className="min-h-screen bg-[#f5f3fb]">
         <div className="mx-auto max-w-7xl px-4 py-8">
           <div className="mb-6 h-8 w-48 animate-pulse rounded-full bg-[#e8e3f8]" />
-          <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-6">
+          <div className="mb-6 grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 lg:grid-cols-6">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="h-24 animate-pulse rounded-3xl border border-[#eeeaf9] bg-white/70" />
             ))}
@@ -396,6 +392,10 @@ export default function DashboardPage() {
   const stockStart = shownStockPage * STOCK_PAGE_SIZE
   const m = data.metrics
   const isDemo = data.isDemo
+  const rangeCaption = !activeRange.from && !activeRange.to ? 'All time'
+    : DATE_PRESETS.find(item => !item.all &&
+      activeRange.from === daysAgoDateKey(item.fromDays || 0) &&
+      activeRange.to === daysAgoDateKey(item.toDays || 0))?.label || 'Custom range'
   const trialDays = data.trial ? getTrialDaysRemaining(data.trial.trial_end) : 0
   const trialExpired = data.trial?.status === 'active' && trialDays === 0
 
@@ -434,16 +434,12 @@ export default function DashboardPage() {
           </DashboardCard>
         )}
 
-        <div className="mb-5 flex items-center justify-between">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#312b63]">Dashboard</h1>
             <p className="mt-0.5 text-sm text-[#8d87b8]">Your business at a glance</p>
           </div>
           <div className="flex items-center gap-2">
-            {isLoggedIn && <button type="button" onClick={refreshData} disabled={refreshing}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#e4defa] bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50">
-              <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin text-[#ec4899]' : ''}`} /> {refreshing ? 'Loading…' : 'Refresh data'}
-            </button>}
             {isDemo && (
               <span className="inline-flex items-center rounded-full bg-[#f3e8ff] px-3 py-1 text-xs font-semibold text-[#9333ea]">Demo Mode</span>
             )}
@@ -452,9 +448,11 @@ export default function DashboardPage() {
 
         {/* Date Range + Sync Controls */}
         {isLoggedIn && (
-          <DashboardCard className="mb-6 p-4">
-            <div className="mb-3 flex flex-wrap items-center gap-2">
-              <div className="flex flex-wrap items-center gap-1 rounded-full bg-[#f4f0fd] p-1">
+          <details className="ecom-date-controls mb-4 min-w-0">
+            <summary><span>Date range</span><strong>{rangeCaption}</strong></summary>
+            <div className="ecom-date-body">
+            <div className="mb-3 flex min-w-0 flex-wrap items-center gap-2">
+              <div className="flex w-full flex-wrap items-center gap-1 rounded-2xl bg-[#f4f0fd] p-1 sm:w-auto sm:rounded-full">
                 {DATE_PRESETS.map((p) => {
                   const from = p.all ? '' : daysAgoDateKey(p.fromDays || 0)
                   const to = p.all ? '' : daysAgoDateKey(p.toDays || 0)
@@ -475,23 +473,25 @@ export default function DashboardPage() {
                   )
                 })}
               </div>
-              <div className="flex w-full flex-wrap items-center gap-1.5 sm:ml-auto sm:w-auto">
+              <div className="grid w-full min-w-0 grid-cols-1 items-center gap-1.5 min-[360px]:grid-cols-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap">
                 <input
                   type="date"
+                  aria-label="Start date"
                   value={dateFrom}
                   onChange={(e) => setDateFrom(e.target.value)}
-                  className="h-8 min-w-0 flex-1 rounded-full border border-[#e4defa] bg-white px-3 text-xs text-[#4a4477] outline-none [color-scheme:light] focus:border-[#ec4899]/60 sm:w-[135px] sm:flex-none"
+                  className="h-8 w-full min-w-0 flex-1 rounded-full border border-[#e4defa] bg-white px-2 text-xs text-[#4a4477] outline-none [color-scheme:light] focus:border-[#ec4899]/60 sm:w-[135px] sm:flex-none"
                 />
                 <span className="hidden text-xs text-[#8d87b8] sm:inline">to</span>
                 <input
                   type="date"
+                  aria-label="End date"
                   value={dateTo}
                   onChange={(e) => setDateTo(e.target.value)}
-                  className="h-8 min-w-0 flex-1 rounded-full border border-[#e4defa] bg-white px-3 text-xs text-[#4a4477] outline-none [color-scheme:light] focus:border-[#ec4899]/60 sm:w-[135px] sm:flex-none"
+                  className="h-8 w-full min-w-0 flex-1 rounded-full border border-[#e4defa] bg-white px-2 text-xs text-[#4a4477] outline-none [color-scheme:light] focus:border-[#ec4899]/60 sm:w-[135px] sm:flex-none"
                 />
                 <button
                   onClick={() => switchRange(dateFrom, dateTo)}
-                  className="h-8 w-full rounded-full bg-gradient-to-r from-[#ec4899] to-[#a855f7] px-4 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(236,72,153,0.35)] transition-opacity hover:opacity-90 sm:w-auto"
+                  className="h-8 w-full rounded-full bg-gradient-to-r from-[#ec4899] to-[#a855f7] px-4 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(236,72,153,0.35)] transition-opacity hover:opacity-90 min-[360px]:col-span-2 sm:w-auto"
                 >
                   Apply
                 </button>
@@ -525,29 +525,58 @@ export default function DashboardPage() {
                 ))}
               </div>
             )}
-          </DashboardCard>
+            </div>
+          </details>
         )}
 
         {/* KPIs */}
         <div className={`transition-opacity duration-200 ${refreshing ? 'opacity-50' : 'opacity-100'}`}>
-          <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-            <KPIWidget title="Revenue" value={formatCurrency(m.revenue)} accent="violet" icon={TrendingUp} spark={revenueSpark} />
-            <KPIWidget title="Orders" value={formatNumber(m.orders)} icon={ShoppingCart} spark={ordersSpark} sparkVariant="bars" />
-            <KPIWidget title="AOV" value={formatCurrency(m.aov)} icon={Wallet} />
-            <KPIWidget title="Ad Spend" value={formatCurrency(m.adSpend)} icon={Megaphone} />
-            <KPIWidget title="ROAS" value={`${m.roas.toFixed(2)}x`} accent="pink" icon={Target} />
-            <KPIWidget title="COD Confirmation" value={formatPercent(m.codConfirmationRate)} ring={m.codConfirmationRate} icon={PhoneCall} />
+          <div className="ecom-overview-grid">
+            <RevenueHero amount={formatCurrency(m.revenue)} range={isDemo ? 'Demo data' : rangeCaption} data={data.charts.revenueByDay || []} />
+            <div className="panel-kpi-values ecom-primary-metrics grid grid-cols-2 gap-2.5 sm:gap-3">
+              <KPIWidget title="Orders" value={formatNumber(m.orders)} icon={ShoppingCart} spark={ordersSpark} sparkVariant="bars" />
+              <KPIWidget title="Ad Spend" value={formatCurrency(m.adSpend)} icon={Megaphone} />
+              <KPIWidget title="ROAS" value={m.roas.toFixed(2) + '×'} icon={Target} />
+              <KPIWidget title="Average Order" value={formatCurrency(m.aov)} icon={Wallet} />
+            </div>
           </div>
-          <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
-            <KPIWidget title="Cancellation Rate" value={formatPercent(m.cancellationRate)} ring={m.cancellationRate} icon={XCircle} />
-            <KPIWidget title="Top Product" value={m.topProduct} icon={Trophy} />
-            <KPIWidget title="Weak Product" value={m.weakProduct} icon={TrendingDown} />
-            <KPIWidget title="Low Stock Items" value={formatNumber(m.lowStockCount)} icon={PackageSearch} dot={m.lowStockCount > 0} />
-            <KPIWidget title="Pending Follow Ups" value={formatNumber(m.pendingFollowups)} icon={Bell} dot={m.pendingFollowups > 0} />
-          </div>
+          {isLoggedIn && <div className="ecom-quick-actions">
+            <button type="button" onClick={refreshData} disabled={refreshing}>
+              <RefreshCw className={refreshing ? 'size-4 animate-spin' : 'size-4'} /> {refreshing ? 'Loading…' : 'Refresh data'}
+            </button>
+            <LinkButton href="/reports" variant="ghost" className="ecom-quick-report">View reports</LinkButton>
+          </div>}
+          {isLoggedIn && <section aria-labelledby="dashboard-activity" className="ecom-activity">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="dashboard-activity" className="font-semibold">Recent activity</h2>
+              <LinkButton href="/history" variant="ghost" size="sm" className="ecom-activity-link">View history</LinkButton>
+            </div>
+            {data.dataMeta?.connections?.some((connection: { last_sync_at?: string }) => connection.last_sync_at) ? (
+              <ul className="divide-y divide-violet-100">
+                {data.dataMeta.connections.filter((connection: { last_sync_at?: string }) => connection.last_sync_at)
+                  .slice(0, 3).map((connection: { provider: string; last_sync_at: string }) => (
+                    <li key={connection.provider} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                      <span className="flex items-center gap-2 capitalize"><RefreshCw size={15} aria-hidden="true" />{connection.provider} synced</span>
+                      <span className="text-xs text-[#a79fd6]">{new Date(connection.last_sync_at).toLocaleDateString()}</span>
+                    </li>
+                  ))}
+              </ul>
+            ) : <p className="pt-1 text-sm text-[#a79fd6]">Provider syncs will appear here.</p>}
+          </section>}
+          <details className="ecom-date-controls mb-5">
+            <summary><span>More metrics</span></summary>
+            <div className="panel-kpi-values grid grid-cols-2 gap-2.5 p-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-6">
+              <KPIWidget title="COD Confirmation" value={formatPercent(m.codConfirmationRate)} ring={m.codConfirmationRate} icon={PhoneCall} />
+              <KPIWidget title="Cancellation Rate" value={formatPercent(m.cancellationRate)} ring={m.cancellationRate} icon={XCircle} />
+              <KPIWidget title="Top Product" value={m.topProduct} icon={Trophy} />
+              <KPIWidget title="Weak Product" value={m.weakProduct} icon={TrendingDown} />
+              <KPIWidget title="Low Stock Items" value={formatNumber(m.lowStockCount)} icon={PackageSearch} dot={m.lowStockCount > 0} />
+              <KPIWidget title="Pending Follow Ups" value={formatNumber(m.pendingFollowups)} icon={Bell} dot={m.pendingFollowups > 0} />
+            </div>
+          </details>
 
           {/* Charts */}
-          <div className="mb-8 grid gap-6 md:grid-cols-2">
+          <div className="mb-8 grid min-w-0 grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2 [&>*]:min-w-0">
             <AreaChartWidget data={data.charts.revenueByDay} title="Revenue by Day" />
             <BarChartWidget data={data.charts.ordersByDay} title="Orders by Day" from="#ec4899" to="#f0abfc" />
             <BarChartWidget data={data.charts.adSpendByCampaign} title="Ad Spend by Campaign" from="#8b5cf6" to="#c4b5fd" />
@@ -563,11 +592,11 @@ export default function DashboardPage() {
           </div>
 
           {/* Tables */}
-          <div className="mb-8 grid gap-6 md:grid-cols-2">
+          <div className="mb-8 grid min-w-0 grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2 [&>*]:min-w-0">
             <DashboardCard className="p-5">
               <h3 className="mb-3 text-sm font-semibold text-[#312b63]">Top Products</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full">
+              <div role="region" aria-label="Top Products table" tabIndex={0} className="panel-table-scroll">
+                <table className="w-full min-w-[21rem] sm:min-w-0">
                   <thead>
                     <tr>
                       <th className={thClass}>Product</th>
@@ -593,8 +622,8 @@ export default function DashboardPage() {
 
             <DashboardCard className="p-5">
               <h3 className="mb-3 text-sm font-semibold text-[#312b63]">Low Stock Products</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full">
+              <div role="region" aria-label="Low Stock Products table" tabIndex={0} className="panel-table-scroll">
+                <table className="w-full min-w-[21rem] sm:min-w-0">
                   <thead>
                     <tr>
                       <th className={thClass}>Product</th>
@@ -645,8 +674,8 @@ export default function DashboardPage() {
               <h3 className="text-sm font-semibold text-[#312b63]">Next 5 Actions</h3>
               {!isDemo && <LinkButton href="/actions" variant="outline" size="sm" className="rounded-full border-[#e4defa] bg-white text-[#6d64b8] hover:bg-[#f4f0fd] hover:text-[#312b63]">View All</LinkButton>}
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full">
+            <div role="region" aria-label="Recent actions table" tabIndex={0} className="panel-table-scroll">
+              <table className="w-full min-w-[21rem] sm:min-w-0">
                 <thead>
                   <tr>
                     <th className={thClass}>Action</th>

@@ -53,7 +53,7 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div><p className="text-sm font-semibold text-violet-700">Ecom Panel</p><h1 className="text-3xl font-bold">Brands</h1>
         <p className="mt-1 text-sm text-slate-600">{agency ? 'Manage saved brands, integrations and owner logins in one place.' : 'Set up your agency to manage brand access.'}</p></div>
-      {agency && canManage && <Link className={primary} href={addBrandPath}>+ Add brand</Link>}
+      {agency && canManage && <Link className={primary + ' panel-tap-target inline-flex items-center'} href={addBrandPath}>+ Add brand</Link>}
     </header>
     {params.ok && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{params.ok}</p>}
     {params.error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{params.error}</p>}
@@ -76,25 +76,25 @@ export default async function AgencyPage({ searchParams }: { searchParams: Promi
             const edit = '/agency/brands/' + brand.id
             return <li key={brand.id} className="rounded-xl border border-violet-100 bg-white p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h3 className="break-words text-lg font-bold">{brand.business_name}</h3>
+                <div className="min-w-0 max-w-full">
+                  <h3 className="[overflow-wrap:anywhere] text-lg font-bold">{brand.business_name}</h3>
                   {duplicate && <p className="text-xs text-slate-500">Ref: {brandRef(brand)}</p>}
                 </div>
-                <div className="flex shrink-0 gap-2">
-                  <Link className="rounded-lg bg-violet-100 px-3 py-1.5 text-sm font-semibold text-violet-900" aria-label={'Edit ' + label} href={edit}>Edit</Link>
-                  {canManage && <Link className="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-semibold text-red-700" prefetch={false} aria-label={'Delete ' + label} href={edit + '/remove'}>Delete</Link>}
+                <div className="flex max-w-full flex-wrap gap-2">
+                  <Link className="panel-tap-target inline-flex items-center rounded-lg bg-violet-100 px-3 py-1.5 text-sm font-semibold text-violet-900" aria-label={'Edit ' + label} href={edit}>Edit</Link>
+                  {canManage && <Link className="panel-tap-target inline-flex items-center rounded-lg border border-red-200 px-3 py-1.5 text-sm font-semibold text-red-700" prefetch={false} aria-label={'Delete ' + label} href={edit + '/remove'}>Delete</Link>}
                 </div>
               </div>
-              <Link className="mt-3 inline-block text-sm font-semibold text-violet-800 underline" href={'/brands?brand=' + brand.id}>View dashboard</Link>
+              <Link className="panel-tap-target mt-2 inline-flex items-center text-sm font-semibold text-violet-800 underline" href={'/brands?brand=' + brand.id}>View dashboard</Link>
             </li>
           })}
         </ul> : <p className="rounded-xl border border-violet-100 bg-white p-5 text-sm text-slate-600">No active brands. Use Add brand to create or link a workspace.</p>}
       </section>
       {canManage && deleted.length > 0 && <details className={card}>
-        <summary className="cursor-pointer text-sm font-semibold text-violet-900">Deleted brands ({deleted.length})</summary>
+        <summary className="panel-tap-target cursor-pointer text-sm font-semibold text-violet-900">Deleted brands ({deleted.length})</summary>
         <ul className="divide-y divide-violet-100">
           {deleted.map(brand => <li key={brand.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-            <div><p className="font-semibold">{brand.business_name}</p><p className="text-xs text-slate-500">Ref: {brandRef(brand)}</p></div>
+            <div className="min-w-0 max-w-full"><p className="font-semibold [overflow-wrap:anywhere]">{brand.business_name}</p><p className="text-xs text-slate-500">Ref: {brandRef(brand)}</p></div>
             <form action={restoreAgencyBrand.bind(null, brand.id)}>
               <PendingSubmit aria-label={'Restore ' + brand.business_name + ' (' + brandRef(brand) + ')'} className="rounded-lg border border-violet-200 px-3 py-2 text-sm font-semibold text-violet-800 disabled:opacity-50">Restore</PendingSubmit>
             </form>
