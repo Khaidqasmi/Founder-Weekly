@@ -6,12 +6,16 @@ export async function shopifyAdminGraphQL<T>(
   shopDomain: string,
   accessToken: string,
   query: string,
-  variables: Record<string, unknown> = {}
+  variables: Record<string, unknown> = {},
+  signal?: AbortSignal
 ): Promise<T> {
   const response = await fetch(
     `https://${shopDomain}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
     {
       method: 'POST',
+      signal,
+      cache: 'no-store',
+      redirect: 'error',
       headers: {
         'X-Shopify-Access-Token': accessToken,
         'Content-Type': 'application/json',

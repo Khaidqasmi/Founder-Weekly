@@ -31,6 +31,7 @@ function fixture(metaResponse, { user = { id: 'fixture-user' }, saved = [] } = {
     'next/server': { NextResponse: { json: (data, options) => ({ data, status: options?.status || 200 }) } },
     '@/lib/supabase/server': { createServerSupabaseClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) } }) },
     '@/lib/crypto': { decryptToken: () => 'fixture-token' },
+    '@/lib/meta-insight-values': load('lib/meta-insight-values.ts', {}),
     '@/lib/date-range': { validateDateRange: () => null },
     '@/lib/brand-portal/panel-account': { resolvePanelAccount: async () => ({ supabase: db, workspaceId: 'verified-brand' }) },
   }, async (u, options) => {

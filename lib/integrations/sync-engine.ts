@@ -370,7 +370,7 @@ async function formatMetaError(response: Response) {
   return `Meta API: ${response.status} ${message || text.slice(0, 300) || response.statusText}`
 }
 
-export async function resolveShopifyAccessToken(shopDomain: string, accessTokenOrClientId: string, clientSecret: string) {
+export async function resolveShopifyAccessToken(shopDomain: string, accessTokenOrClientId: string, clientSecret: string, signal?: AbortSignal) {
   const accessToken = accessTokenOrClientId.trim()
   const secret = clientSecret.trim()
 
@@ -383,6 +383,9 @@ export async function resolveShopifyAccessToken(shopDomain: string, accessTokenO
     `https://${shopDomain}/admin/oauth/access_token`,
     {
       method: 'POST',
+      signal,
+      cache: 'no-store',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         grant_type: 'client_credentials',

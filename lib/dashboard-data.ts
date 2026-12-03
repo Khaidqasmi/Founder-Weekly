@@ -1,4 +1,5 @@
 import type { createServerSupabaseClient } from '@/lib/supabase/server'
+import { loadLiveToday, type DashboardConnection, type LiveTodayData } from '@/lib/dashboard-live-today'
 import {
   calculateRevenue, calculateOrders, calculateAOV, calculateAdSpend, calculateAdRevenue,
   calculateROAS, calculateCODOrders, calculateConfirmedCODOrders, calculateCODConfirmationRate,
@@ -30,6 +31,7 @@ export async function loadDashboardData(
   wsId: string,
   from: string,
   to: string,
+  options: { liveToday?: boolean } = {},
 ) {
   const hasRange = Boolean(from || to)
   // Fetch only the columns the calculations use — keeps payloads small and queries fast
@@ -48,7 +50,17 @@ export async function loadDashboardData(
     return query.order('date', { ascending: false }).order('id').range(pageFrom, pageTo)
   }
 
-  const [orders, ads, leadsRes, inventory, actionsRes, trialRes, syncRes] = await Promise.all([
+  const connectionRequest = supabase.from('integration_connections')
+    .select('provider,status,last_sync_at').eq('workspace_id', wsId)
+  const liveRequest: Promise<LiveTodayData> = options.liveToday
+    ? Promise.resolve(supabase.from('integration_connections')
+      .select('provider,status,shop_domain,ad_account_id,access_token_encrypted,refresh_token_encrypted')
+      .eq('workspace_id', wsId).eq('status', 'connected').in('provider', ['shopify', 'meta']))
+      .then(result => result.error ? { providers: { shopify: 'saved', meta: 'saved' } } :
+        loadLiveToday((result.data || []) as DashboardConnection[], from))
+    : Promise.resolve({ providers: {} })
+
+  const [syncedOrders, syncedAds, leadsRes, inventory, actionsRes, trialRes, syncRes, live] = await Promise.all([
       fetchAllPages(ordersPage),
       fetchAllPages(adsPage),
       supabase.from('leads').select('follow_up_status').eq('workspace_id', wsId),
@@ -56,7 +68,8 @@ export async function loadDashboardData(
         .eq('workspace_id', wsId).order('id').range(from, to)),
       supabase.from('action_items').select('*').eq('workspace_id', wsId).neq('status', 'Done').order('created_at', { ascending: false }).limit(5),
       supabase.from('trial_subscriptions').select('*').eq('workspace_id', wsId).maybeSingle(),
-      supabase.from('integration_connections').select('provider, status, last_sync_at').eq('workspace_id', wsId),
+      connectionRequest,
+      liveRequest,
   ])
 
   const firstError = [leadsRes, actionsRes, trialRes, syncRes].find((result) => result.error)?.error
@@ -65,7 +78,18 @@ export async function loadDashboardData(
   const leads = leadsRes.data || []
   const actions = actionsRes.data || []
   const trial = trialRes.data
-  const connections = syncRes.data || []
+  // Do not add a provider’s live values on top of its saved values.
+  // Keep CSV/manual rows and retain saved data if one provider fails.
+  const orders = live.orders === undefined ? syncedOrders : [
+    ...syncedOrders.filter(row => row.source !== 'shopify'), ...live.orders,
+  ]
+  const ads = live.ads === undefined ? syncedAds : [
+    ...syncedAds.filter(row => row.source !== 'meta'), ...live.ads,
+  ]
+  // The connection metadata returned to the browser never contains keys.
+  const connections = ((syncRes.data || []) as unknown as DashboardConnection[])
+    .filter(connection => connection.status === 'connected')
+    .map(({ provider, status, last_sync_at }) => ({ provider, status, last_sync_at }))
 
   // Data source breakdown
   const orderSources: Record<string, number> = {}
@@ -122,7 +146,8 @@ export async function loadDashboardData(
         appliedTo: hasRange ? to : null,
       },
       sources: { orders: orderSources, ads: adSources },
-      connections: connections.filter((c: any) => c.status === 'connected'),
+      connections,
+      liveProviders: live.providers,
       totalOrders: orders.length,
       totalAds: ads.length,
     },

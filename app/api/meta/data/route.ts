@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase/server'
 import { decryptToken } from '@/lib/crypto'
+import { metaPurchaseRevenue } from '@/lib/meta-insight-values'
 import { validateDateRange } from '@/lib/date-range'
 import { resolvePanelAccount } from '@/lib/brand-portal/panel-account'
 
@@ -78,7 +79,7 @@ function normalizeInsightsRow(ins: any = {}) {
     reach: Number(ins.reach || 0),
     frequency: Number(ins.frequency || 0),
     purchases: getAnyAction(actions, ['purchase', 'omni_purchase', 'offsite_conversion.fb_pixel_purchase', 'onsite_conversion.purchase']),
-    revenue: getAnyAction(actionValues, ['purchase', 'omni_purchase', 'offsite_conversion.fb_pixel_purchase', 'onsite_conversion.purchase']),
+    revenue: metaPurchaseRevenue(actionValues),
     addToCart: getAnyAction(actions, ['add_to_cart', 'omni_add_to_cart', 'offsite_conversion.fb_pixel_add_to_cart', 'onsite_conversion.add_to_cart']),
     leads: getAnyAction(actions, ['lead', 'omni_lead', 'offsite_conversion.fb_pixel_lead', 'onsite_conversion.lead_grouped']),
   }

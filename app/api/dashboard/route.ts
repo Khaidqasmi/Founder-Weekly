@@ -29,14 +29,14 @@ export async function GET(request: NextRequest) {
     const today = reportDateKey()
     const currentDay = from === today && to === today
     const [data, syncing] = await Promise.all([
-      loadDashboardData(account.supabase, wsId, from, to),
+      loadDashboardData(account.supabase, wsId, from, to, { liveToday: currentDay }),
       currentDay ? Promise.resolve(account.supabase.from('sync_runs').select('provider')
         .eq('workspace_id', wsId).eq('status', 'running')
         .gte('started_at', new Date(Date.now() - 6 * 60_000).toISOString())
         .order('started_at', { ascending: false }).limit(12)).catch(() => null) : null,
     ])
     const syncingProviders = [...new Set((syncing?.data || []).map((row: { provider: string }) => row.provider)
-      .filter((provider: string) => provider === 'shopify' || provider === 'meta'))]
+      .filter((provider: string) => (provider === 'shopify' || provider === 'meta') && data.dataMeta?.liveProviders?.[provider] !== 'live'))]
     if (account.readOnly) { data.trial = null; data.actions = [] }
     return NextResponse.json({ ...data, syncingProviders }, {
       headers: {

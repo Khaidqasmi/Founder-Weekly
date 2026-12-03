@@ -182,10 +182,18 @@ function fetchRange(rangeCache: RangeCache, inflight: Inflight, from?: string, t
       const apiData = await res.json().catch(() => ({}))
       if (res.ok && apiData.metrics) {
         if (apiData.syncingProviders?.length) {
-          const previous = rangeCache.get(key)
+          const hasLiveData = Object.values(apiData.dataMeta?.liveProviders ?? {}).includes('live')
+          const previous = hasLiveData ? undefined : rangeCache.get(key)
           return { data: previous?.data ?? apiData, status: res.status, syncNote: previous
             ? 'Sync in progress. Showing the last loaded figures for Today.'
             : 'Sync in progress. Today’s figures may be incomplete until it finishes.' }
+        }
+        const liveStates = Object.values(apiData.dataMeta?.liveProviders ?? {})
+        if (liveStates.includes('saved') && !liveStates.includes('live')) {
+          const previous = rangeCache.get(key)
+          if (previous && Object.values(previous.data.dataMeta?.liveProviders ?? {}).includes('live')) {
+            return { data: previous.data, status: res.status, syncNote: 'Live data is temporarily unavailable. Showing the last loaded figures for Today.' }
+          }
         }
         rememberRange(rangeCache, key, apiData)
         return { data: apiData, status: res.status }
@@ -454,9 +462,11 @@ export default function DashboardPage() {
         {loadError && <p role="status" className="panel-plain-notice mb-4 text-sm">Could not refresh {rangeCaption}. Showing the last loaded results for {shownCaption}.</p>}
         {!loadError && refreshing && staleRange && <p role="status" className="panel-plain-notice mb-4 text-sm">Loading {rangeCaption}. Still showing {shownCaption}.</p>}
         {syncNote && !loadError && <p role="status" className="panel-plain-notice mb-4 text-sm">{syncNote}</p>}
-        {!syncNote && !isDemo && !refreshing && !staleRange && rangeCaption === 'Today' && syncConnections.length > 0 &&
-          syncConnections.some((c: any) => !c.last_sync_at || reportDateKey(new Date(c.last_sync_at)) !== reportDateKey()) &&
-          <p className="mb-4 text-sm text-muted-foreground">Some integrations haven’t synced today (PKT). Use Sync under Date range to pull new data.</p>}
+        {!syncNote && !isDemo && !refreshing && !staleRange && rangeCaption === 'Today' &&
+          Object.values(data.dataMeta?.liveProviders ?? {}).includes('saved') &&
+          <p role="status" className="mb-4 text-sm text-muted-foreground">Live data unavailable for {['shopify', 'meta']
+            .filter(provider => data.dataMeta?.liveProviders?.[provider] === 'saved')
+            .map(provider => provider === 'shopify' ? 'Shopify' : 'Meta').join(' and ')}. Showing saved figures for that source.</p>}
         {/* Demo Banner */}
         {isDemo && (
           <DashboardCard tone="pink" className="mb-6 flex flex-col items-start justify-between gap-3 p-5 sm:flex-row sm:items-center">
@@ -491,6 +501,12 @@ export default function DashboardPage() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#312b63]">{brandName || "Dashboard"}</h1>
             <p className="mt-0.5 text-sm text-[#8d87b8]">Your business at a glance</p>
+            {!syncNote && !staleRange && !isDemo && shownCaption === 'Today' && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {['shopify', 'meta'].filter(provider => data.dataMeta?.liveProviders?.[provider] === 'live')
+                  .map(provider => provider === 'shopify' ? 'Shopify live' : 'Meta live').join(' · ')}
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {isDemo && (
@@ -574,7 +590,7 @@ export default function DashboardPage() {
                   <span key={src}>{src}: {String(count)} orders</span>
                 ))}
                 {Object.entries(data.dataMeta.sources.ads || {}).map(([src, count]) => (
-                  <span key={src}>{src}: {String(count)} ad rows</span>
+                  <span key={src}>{src}: {src === 'meta' && data.dataMeta.liveProviders?.meta === 'live' ? 'live account total' : `${String(count)} ad rows`}</span>
                 ))}
               </div>
             )}
