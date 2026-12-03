@@ -3,6 +3,7 @@
 import { createServerSupabaseClient, createServiceRoleClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { TRIAL_DAYS } from '@/lib/constants'
+import { portalContext, verifiedEmail } from '@/lib/brand-portal/server'
 import { safeReturnPath } from '@/lib/auth/return-path'
 
 export async function signUp(formData: FormData) {
@@ -99,7 +100,7 @@ export async function signIn(formData: FormData) {
     return { error: 'Please enter email and password.' }
   }
 
-  const { error } = await supabase.auth.signInWithPassword({ email, password })
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
 
   if (error) {
     return { error: error.message }
@@ -107,6 +108,11 @@ export async function signIn(formData: FormData) {
 
   const next = formData.get('next')
   // Only permit known internal destinations, never arbitrary redirects.
+  const address = verifiedEmail(data.user)
+  if (!next && data.user && address) {
+    const portal = await portalContext({ id: data.user.id, email: address }).catch(() => null)
+    if (portal?.agency || portal?.grants.length) redirect('/brands')
+  }
   redirect(safeReturnPath(next))
 }
 
