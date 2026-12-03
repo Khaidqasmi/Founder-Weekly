@@ -17,7 +17,6 @@ const COLLAPSE_KEY = 'fw-sidebar-collapsed'
 
 const appLinks = [
   { href: '/dashboard', label: 'Dashboard', icon: BarChart3 },
-  { href: '/brands', label: 'Brand Dashboard', icon: BarChart3, authOnly: true },
   { href: '/analytics', label: 'Analytics', icon: TrendingUp },
   { href: '/meta', label: 'Meta Ads', icon: BarChart3 },
   { href: '/couriers', label: 'Couriers', icon: Truck },

@@ -111,7 +111,15 @@ export async function signIn(formData: FormData) {
   const address = verifiedEmail(data.user)
   if (!next && data.user && address) {
     const portal = await portalContext({ id: data.user.id, email: address }).catch(() => null)
-    if (portal?.agency || portal?.grants.length) redirect('/brands')
+    if (portal && !portal.agency && portal.grants.length > 0) {
+      if (portal.isClient) redirect('/brands')
+
+      // New team-only accounts land in the brand portal, but accounts with
+      // an existing workspace keep their original dashboard entry point.
+      const membership = await supabase
+        .from('workspace_members').select('workspace_id').eq('user_id', data.user.id).limit(1)
+      if (!membership.error && membership.data?.length === 0) redirect('/brands')
+    }
   }
   redirect(safeReturnPath(next))
 }
