@@ -8,6 +8,7 @@ import { isLoginRole, loginRoles, type LoginRole } from '@/lib/auth/login-roles'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { EcomVenturesMark } from '@/components/ecom-ventures-mark'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 function PasswordForm({ role, next, brand }: { role: LoginRole; next: string; brand: string }) {
@@ -68,9 +69,7 @@ export default function LoginPage() {
     <div className="flex min-h-dvh items-center justify-center bg-[#f5f3fb] px-4 py-8">
       <Card className="w-full max-w-md border-[#e4defa] bg-white shadow-sm">
         <CardHeader className="text-center">
-          <div className="mx-auto mb-1 rounded-xl bg-[#211739] px-3 py-1.5">
-            <img src="/ecom-panel-logo.png" alt="Ecom Panel" className="h-10 w-auto object-contain" />
-          </div>
+          <div className="mx-auto mb-1"><EcomVenturesMark /></div>
           <CardTitle className="text-2xl">Log in to Ecom Panel</CardTitle>
           <CardDescription>Select your account type to continue.</CardDescription>
         </CardHeader>

@@ -3,6 +3,7 @@
 import Link from '@/components/navigation-link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
+import { EcomVenturesMark } from '@/components/ecom-ventures-mark'
 import { SiteHeader } from '@/components/site-header'
 import { SearchBar, NotificationBell, ProfileBlock } from '@/components/dashboard/widgets'
 import {
@@ -217,7 +218,7 @@ function PanelShell({ children, session }: { children: React.ReactNode; session:
   const drawerInner = (
     <>
       <Link href="/dashboard" className="mb-5 flex min-h-11 shrink-0 items-center pr-12 pl-2" aria-label="Ecom Panel home">
-        <img src="/ecom-panel-logo.png" alt="Ecom Panel" className="h-11 w-auto max-w-full object-contain" />
+        <EcomVenturesMark />
       </Link>
       <nav aria-label="Mobile navigation" className="panel-mobile-nav no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pr-1">
         <NavLinks links={visibleLinks} pathname={pathname} onNavigate={() => setOpen(false)} />
@@ -245,15 +246,15 @@ function PanelShell({ children, session }: { children: React.ReactNode; session:
         <div className={cn('mb-6 flex items-center', expanded ? 'px-2' : 'justify-center')}>
           {expanded ? (
             <Link href="/dashboard" aria-label="Ecom Panel home">
-              <img src="/ecom-panel-logo.png" alt="Ecom Panel" className="h-11 w-auto max-w-[160px] object-contain" />
+              <EcomVenturesMark />
             </Link>
           ) : (
             <Link
               href="/dashboard"
               aria-label="Ecom Panel home"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8b5cf6] to-[#ec4899] text-white shadow-[0_4px_14px_rgba(139,92,246,0.4)]"
+              className="inline-flex h-10 w-10 shrink-0 rounded-lg"
             >
-              <BarChart3 className="h-5 w-5" />
+              <EcomVenturesMark compact />
             </Link>
           )}
         </div>
@@ -319,7 +320,7 @@ function PanelShell({ children, session }: { children: React.ReactNode; session:
         <header className="panel-topbar sticky top-0 z-30 border-b border-white/[0.08] bg-[#221c4e]/95 backdrop-blur">
           <div className="flex h-16 min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-6">
             <Link prefetch={false} href="/dashboard" className="inline-flex min-h-11 shrink-0 items-center lg:hidden" aria-label="Ecom Panel home">
-              <img src="/ecom-panel-logo.png" alt="Ecom Panel" className="h-10 w-auto max-w-36 object-contain" />
+              <EcomVenturesMark />
             </Link>
             <SearchBar pages={visibleLinks} className="hidden w-full max-w-xs sm:block" />
             <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-3">
